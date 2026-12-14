@@ -237,6 +237,6 @@ against pyproj. The geobim-tiler can tile them as well
 
 [MPL 2.0](LICENSE) — © 2026 Christof Lorenz, geoBIM.app.
 
-Embedded data (`src/GeoBimRhino/Resources/geoid/`, built by `tools/make_geoid.py` from PROJ-data):
+Embedded data (`src/GeoBim.Core/Resources/geoid/`, built by `tools/make_geoid.py` from PROJ-data):
 EGM2008 (NGA, public domain); GCG2016 — Derived from work by BKG,
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

@@ -14,7 +14,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace GeoBimRhino
+namespace GeoBim.Core
 {
     /// <summary>
     /// geoBIM.app API as used by the plugin (all with the plugin token):
@@ -32,7 +32,7 @@ namespace GeoBimRhino
 
         public GeoBimClient(string server, string token)
         {
-            _server = (server ?? GeoBimPlugin.DefaultServer).TrimEnd('/');
+            _server = (server ?? GeoBimHost.DefaultServer).TrimEnd('/');
             _token = token ?? "";
         }
 
@@ -46,7 +46,7 @@ namespace GeoBimRhino
         {
             var req = new HttpRequestMessage(method, _server + "/" + path);
             req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _token);
-            req.Headers.UserAgent.ParseAdd("geobim-rhino/" + GeoBimPlugin.PluginVersion);
+            req.Headers.UserAgent.ParseAdd(GeoBimHost.ApiUserAgent);
             return req;
         }
 
@@ -62,7 +62,7 @@ namespace GeoBimRhino
                 var host = resp.RequestMessage?.RequestUri?.Host ?? "this server";
                 // A server without plugin token support reads gbp_… as a Firebase sign-in
                 if (resp.StatusCode == HttpStatusCode.Unauthorized && msg == "Invalid or expired sign-in")
-                    msg = $"{host} does not accept plugin tokens yet — in GeoBIMSettings choose the server where you created the token (e.g. Beta)";
+                    msg = $"{host} does not accept plugin tokens yet — in {GeoBimHost.SettingsName} choose the server where you created the token (e.g. Beta)";
                 else if (resp.StatusCode == HttpStatusCode.Unauthorized && msg == "Invalid or revoked plugin token")
                     msg = $"the token is unknown on {host} or was revoked — tokens work only on the site that created them; create one there under Account → Rhino plugin";
                 throw new ApiException(resp.StatusCode, msg ?? $"HTTP {(int)resp.StatusCode}");

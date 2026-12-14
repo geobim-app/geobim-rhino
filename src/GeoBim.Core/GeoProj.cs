@@ -10,7 +10,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text.RegularExpressions;
 
-namespace GeoBimRhino
+namespace GeoBim.Core
 {
     /// <summary>
     /// Map coordinates ↔ WGS84 latitude/longitude for the coordinate systems the plugin

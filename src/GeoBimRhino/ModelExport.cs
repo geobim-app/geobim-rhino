@@ -12,6 +12,7 @@ using System.Linq;
 using Rhino;
 using Rhino.DocObjects;
 using Rhino.Geometry;
+using GeoBim.Core;
 
 namespace GeoBimRhino
 {
@@ -79,6 +80,9 @@ namespace GeoBimRhino
             {
                 ProjectName = string.IsNullOrWhiteSpace(name) ? "Rhino model" : name,
                 SiteName = string.IsNullOrWhiteSpace(name) ? "Site" : name,
+                Application = "geoBIM.app Rhino plugin",
+                ApplicationId = "geobim-rhino",
+                OriginatingSystem = "Rhino 8",
                 ApplicationVersion = GeoBimPlugin.PluginVersion,
                 ProjectId = IfcWriter.DerivedGuid("geobim-rhino/project/" + (doc.Path ?? doc.Name ?? name))
             };

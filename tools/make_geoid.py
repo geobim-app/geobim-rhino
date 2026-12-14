@@ -1,4 +1,4 @@
-# geoBIM.app for Rhino — builds the geoid grids embedded in the plugin (src/GeoBimRhino/Resources/geoid/)
+# geoBIM.app for Rhino — builds the geoid grids embedded in the plugin (src/GeoBim.Core/Resources/geoid/, shared with the Revit plugin)
 #
 # GeoBIMUploadIon needs the geoid undulation N at the model (Cesium ion works with heights above the
 # ellipsoid, the model with heights above sea level). The plugin looks it up in the same models the
@@ -29,7 +29,7 @@ import pyproj
 from pyproj import Transformer
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT = os.path.join(ROOT, "src", "GeoBimRhino", "Resources", "geoid")
+OUT = os.path.join(ROOT, "src", "GeoBim.Core", "Resources", "geoid")
 NODATA = -32768
 
 pyproj.network.set_network_enabled(True)

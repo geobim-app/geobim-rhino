@@ -13,7 +13,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace GeoBimRhino
+namespace GeoBim.Core
 {
     // ------------------------------------------------------------------
     // Plain model handed to the writer (no Rhino types: testable alone)
@@ -56,7 +56,7 @@ namespace GeoBimRhino
 
     public class IfcModelData
     {
-        public string ProjectName = "Rhino model";
+        public string ProjectName = "Model";
         public string SiteName = "Site";
         public Guid ProjectId = Guid.NewGuid();
         public List<IfcElementData> Elements = new List<IfcElementData>();
@@ -72,7 +72,11 @@ namespace GeoBimRhino
         // Direction of true north in model x/y (unit vector), for SiteLatLon
         public double TrueNorthX = 0, TrueNorthY = 1;
 
-        public string Application = "geoBIM.app Rhino plugin";
+        public string Application = "geoBIM.app";
+        /// <summary>IfcApplication.ApplicationIdentifier, e.g. "geobim-rhino"</summary>
+        public string ApplicationId = "geobim";
+        /// <summary>FILE_NAME originating system, e.g. "Rhino 8"</summary>
+        public string OriginatingSystem = "";
         public string ApplicationVersion = "0.1.0";
     }
 
@@ -223,7 +227,7 @@ namespace GeoBimRhino
             int person = st.Add("IFCPERSON($,$,'geoBIM.app',$,$,$,$,$)");
             int org = st.Add("IFCORGANIZATION($,'geoBIM.app',$,$,$)");
             int po = st.Add($"IFCPERSONANDORGANIZATION({Ref(person)},{Ref(org)},$)");
-            int app = st.Add($"IFCAPPLICATION({Ref(org)},{Str(model.ApplicationVersion)},{Str(model.Application)},'geobim-rhino')");
+            int app = st.Add($"IFCAPPLICATION({Ref(org)},{Str(model.ApplicationVersion)},{Str(model.Application)},{Str(model.ApplicationId)})");
             long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             int owner = st.Add($"IFCOWNERHISTORY({Ref(po)},{Ref(app)},$,.ADDED.,$,$,$,{now})");
 
@@ -333,7 +337,7 @@ namespace GeoBimRhino
             sb.Append("ISO-10303-21;\n");
             sb.Append("HEADER;\n");
             sb.Append("FILE_DESCRIPTION(('ViewDefinition [ReferenceView_V1.2]'),'2;1');\n");
-            sb.Append($"FILE_NAME({Str(fileName)},'{stamp}',(''),('geoBIM.app'),{Str(model.Application + " " + model.ApplicationVersion)},'Rhino 8','');\n");
+            sb.Append($"FILE_NAME({Str(fileName)},'{stamp}',(''),('geoBIM.app'),{Str(model.Application + " " + model.ApplicationVersion)},{Str(model.OriginatingSystem)},'');\n");
             sb.Append("FILE_SCHEMA(('IFC4'));\n");
             sb.Append("ENDSEC;\n");
             sb.Append("DATA;\n");

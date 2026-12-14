@@ -13,7 +13,7 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 
-namespace GeoBimRhino
+namespace GeoBim.Core
 {
     /// <summary>
     /// IfcModelData → binary glTF 2.0 (.glb) for geoBIM.app, which loads it as is

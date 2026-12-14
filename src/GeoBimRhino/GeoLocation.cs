@@ -11,6 +11,7 @@ using System.Globalization;
 using Rhino;
 using Rhino.DocObjects;
 using Rhino.Geometry;
+using GeoBim.Core;
 
 namespace GeoBimRhino
 {

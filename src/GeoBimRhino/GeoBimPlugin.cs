@@ -8,6 +8,7 @@
 using System;
 using System.Runtime.InteropServices;
 using Rhino.PlugIns;
+using GeoBim.Core;
 
 [assembly: Guid("29a087ec-708c-4259-90fe-414d6c4e3880")]
 [assembly: PlugInDescription(DescriptionType.Address, "https://viewer.geobim.app")]
@@ -25,13 +26,14 @@ namespace GeoBimRhino
     [Guid("2629d057-640c-483e-996d-942ddc6eb616")]
     public class GeoBimPlugin : PlugIn
     {
-        public const string DefaultServer = "https://viewer.geobim.app";
+        public const string DefaultServer = GeoBimHost.DefaultServer;
 
         public static GeoBimPlugin Instance { get; private set; }
 
         public GeoBimPlugin()
         {
             Instance = this;
+            GeoBimHost.Configure("Rhino", "GeoBIMSettings");   // User-Agents "geobim-rhino/…", "geoBIM.app-Rhino/…" (before any request)
         }
 
         public override PlugInLoadTime LoadTime => PlugInLoadTime.AtStartup;

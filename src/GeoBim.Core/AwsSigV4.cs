@@ -12,7 +12,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace GeoBimRhino
+namespace GeoBim.Core
 {
     /// <summary>
     /// AWS Signature Version 4 for a single request (the Authorization header),

@@ -13,7 +13,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 
-namespace GeoBimRhino
+namespace GeoBim.Core
 {
     /// <summary>
     /// swisstopo's public geo.admin.ch API (Switzerland and Liechtenstein, no key): place and
@@ -26,8 +26,7 @@ namespace GeoBimRhino
         const string Api = "https://api3.geo.admin.ch/rest/services";
 
         /// <summary>The plugin's User-Agent for swisstopo and Nominatim: name, version, web site (nothing about the user)</summary>
-        public static readonly string UserAgent =
-            "geoBIM.app-Rhino/" + (typeof(GeoAdmin).Assembly.GetName().Version?.ToString(3) ?? "0.0.0") + " (+https://geobim.app)";
+        public static string UserAgent => GeoBimHost.ServiceUserAgent;
 
         static readonly HttpClient Http = CreateClient();
 

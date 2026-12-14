@@ -21,7 +21,7 @@ what changed recently.
 - Projection maths and search parsing: `dotnet run` in `tests/geo_check` checks `GeoProj.cs` (LV95, UTM,
   convergence, parsing of typed positions) against pyproj values and the parsing of swisstopo's and Nominatim's
   answers; all must pass. `dotnet run online` also searches both services once.
-- Geoid grids: `python tools/make_geoid.py` rebuilds `src/GeoBimRhino/Resources/geoid/*.bin` from PROJ-data
+- Geoid grids: `python tools/make_geoid.py` rebuilds `src/GeoBim.Core/Resources/geoid/*.bin` from PROJ-data
   (pyproj fetches the grids from cdn.proj.org); they are embedded resources of the plugin.
 - Toolbar: `python tools/make_icons.py && python tools/make_rui.py`. Buttons and their left/right macros are in
   `BUTTONS` in `make_rui.py`; the icons are drawn in `make_icons.py` (SVG for light and dark mode in
@@ -31,7 +31,9 @@ what changed recently.
   in the command history.
 - Report exactly which checks ran and which did not. A build alone is not a test.
 
-## Source map (`src/GeoBimRhino/`)
+## Source map
+
+**`src/GeoBimRhino/`**: the Rhino plugin.
 
 | File | Role |
 |---|---|
@@ -39,17 +41,28 @@ what changed recently.
 | `ModelExport.cs` | Rhino objects → `IfcModelData`: blocks resolved, meshing, georeferencing decision |
 | `MapOrigin.cs` | Map origin of local coordinates, stored in the document |
 | `GeoLocation.cs` | One position for all exports: placement for GLB/ion, setting map origin and Rhino's Location together, mismatch check |
-| `GeoProj.cs` | LV95 and UTM ↔ WGS84, meridian convergence, parsing typed positions (no Rhino types) |
-| `Geoid.cs` | Geoid undulation N from embedded grids (GCG2016 Germany, EGM2008 Europe 5' and world 1°; no Rhino types) |
-| `GeoAdmin.cs` | swisstopo search and terrain height (geo.admin.ch API, Switzerland), the plugin's User-Agent (no Rhino types) |
-| `Places.cs` | Place search for `GeoBIMLocation`: swisstopo and OpenStreetMap's Nominatim in parallel, Nominatim's rate limit and cache (no Rhino types) |
-| `MapPicker.cs` | Map window (Eto WebView, Leaflet, swisstopo and BKG tiles) to pick or show the position |
-| `CrsDetect.cs` | Which EPSG code map coordinates belong to (no Rhino types) |
+| `MapPicker.cs` | Map window: Eto WebView around the core's `MapPage` |
+| `GeoBimPlugin.cs` | Plugin class, global settings, toolbar; calls `GeoBimHost.Configure("Rhino")` |
+
+**`src/GeoBim.Core/`**: code without Rhino types, shared with geoBIM.app for Revit (`revit_geobim.app`, which
+builds it from this folder of a `geobim-rhino` checkout next to it). `GeoBim.Core.props` compiles it into the
+importing project's own assembly (linked source, no extra DLL; namespace `GeoBim.Core`) and embeds the geoid grids
+as `GeoBim.Core.geoid.*`. Nothing here may use Rhino or Revit types; a change here affects both plugins, so build
+and test both.
+
+| File | Role |
+|---|---|
+| `GeoBimHost.cs` | Which plugin is running (product name for the User-Agents), its version, the default server |
+| `GeoProj.cs` | LV95 and UTM ↔ WGS84, meridian convergence, parsing typed positions |
+| `Geoid.cs` | Geoid undulation N from embedded grids (GCG2016 Germany, EGM2008 Europe 5' and world 1°) |
+| `GeoAdmin.cs` | swisstopo search and terrain height (geo.admin.ch API, Switzerland) |
+| `Places.cs` | Place search for `GeoBIMLocation`: swisstopo and OpenStreetMap's Nominatim in parallel, Nominatim's rate limit and cache |
+| `MapPage.cs` | The map page (Leaflet, swisstopo, BKG, USGS tiles, Mapterhorn terrain), its messages and the search for it |
+| `CrsDetect.cs` | Which EPSG code map coordinates belong to |
 | `IfcWriter.cs` | IFC 4 STEP writer without external libraries; also defines `IfcModelData` |
 | `GlbWriter.cs` | Binary glTF 2.0 with PBR materials |
 | `GeoBimClient.cs` | geoBIM.app HTTP API, `ProgressStreamContent` for upload progress |
-| `IonClient.cs` | Cesium ion REST API and the S3 upload (own SigV4, no AWS SDK) |
-| `GeoBimPlugin.cs` | Plugin class, global settings, toolbar |
+| `IonClient.cs`, `AwsSigV4.cs` | Cesium ion REST API and the S3 upload (own SigV4, no AWS SDK) |
 
 Georeferencing order in `ModelExport.Build`:
 1. The document's map origin, if the geometry is local. This writes `IfcMapConversion` from it.

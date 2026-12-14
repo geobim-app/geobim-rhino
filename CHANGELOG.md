@@ -5,6 +5,14 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- **Shared core for the Rhino and Revit plugins** (`src/GeoBim.Core/`): the code without Rhino types (projections,
+  geoid, place search, map page, IFC and GLB writers, geoBIM.app and Cesium ion clients) moved into its own folder,
+  namespace `GeoBim.Core`, which `GeoBim.Core.props` compiles into the `.rhp` as before (still one file, no new
+  dependency). The map window's page moved from `MapPicker.cs` to `MapPage.cs`; `MapPicker.cs` keeps the Eto window.
+  The User-Agents (`geobim-rhino/…`, `geoBIM.app-Rhino/…`) and the IFC header are unchanged. No change for users.
+
 ## [0.3.1] — 2026-11-21
 
 ### Fixed

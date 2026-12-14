@@ -23,6 +23,7 @@ using Rhino.DocObjects;
 using Rhino.Geometry;
 using Rhino.Input;
 using Rhino.Input.Custom;
+using GeoBim.Core;
 
 namespace GeoBimRhino
 {
@@ -698,9 +699,9 @@ namespace GeoBimRhino
         }
 
         /// <summary>Map with the marker on the point's current position and the model's outline around it</summary>
-        static MapPicker.Pick PickOnMap(RhinoDoc doc, Point3d point, MapOrigin current, double scale)
+        static MapPage.Pick PickOnMap(RhinoDoc doc, Point3d point, MapOrigin current, double scale)
         {
-            var o = new MapPicker.Options { Title = "geoBIM.app — where is this point? Click it on the map", Pick = true };
+            var o = new MapPage.Options { Title = "geoBIM.app — where is this point? Click it on the map", Pick = true };
             if (GeoLocation.ModelToLatLon(doc, point, out double lat, out double lon)) { o.Lat = lat; o.Lon = lon; }
             o.Swiss = o.Lat != null && GeoProj.DefaultEpsg(o.Lat.Value, o.Lon.Value) == 2056;   // else BKG's map over central Europe
             var fp = GeoLocation.Footprint(doc);
@@ -720,7 +721,7 @@ namespace GeoBimRhino
         static Result ShowMap(RhinoDoc doc)
         {
             var fp = GeoLocation.Footprint(doc);
-            var o = new MapPicker.Options { Title = "geoBIM.app — position of " + Shared.DocName(doc), Pick = false };
+            var o = new MapPage.Options { Title = "geoBIM.app — position of " + Shared.DocName(doc), Pick = false };
             var marker = Point3d.Origin;
             if (fp != null)
             {

@@ -32,10 +32,7 @@
     <None Include="GeoBimRhino.rui" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
-  <ItemGroup>
-    <!-- Geoid grids for Cesium ion heights (tools/make_geoid.py): EGM2008 (NGA, public domain),
-         GCG2016 (BKG, CC BY 4.0, "Derived from work by BKG") -->
-    <EmbeddedResource Include="Resources\geoid\*.bin" LogicalName="GeoBimRhino.geoid.%(Filename)%(Extension)" />
-  </ItemGroup>
+  <!-- Code shared with geoBIM.app for Revit (no Rhino types), compiled into the .rhp; also the geoid grids -->
+  <Import Project="..\GeoBim.Core\GeoBim.Core.props" />
 
 </Project>
