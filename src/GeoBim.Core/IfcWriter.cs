@@ -1,4 +1,4 @@
-// geoBIM.app for Rhino
+// geoBIM.app core (shared by the Rhino and Revit plugins)
 // © 2026 Christof Lorenz
 //
 // This Source Code Form is subject to the terms of the Mozilla Public
@@ -16,7 +16,7 @@ using System.Text;
 namespace GeoBim.Core
 {
     // ------------------------------------------------------------------
-    // Plain model handed to the writer (no Rhino types: testable alone)
+    // Plain model handed to the writer (no Rhino or Revit types: testable alone)
     // ------------------------------------------------------------------
 
     public class IfcMesh
@@ -32,17 +32,64 @@ namespace GeoBim.Core
 
     public class IfcElementData
     {
-        public Guid Id;                 // Rhino object id (stable GlobalId)
+        public Guid Id;                 // stable id of the source object (Rhino object id, Revit UniqueId) → GlobalId
         public string IfcClass = "IfcBuildingElementProxy";
         public string Name = "";
         public string ObjectType = "";
+        /// <summary>IFC Tag (the source application's id, e.g. Revit's ElementId); "" = none</summary>
+        public string Tag = "";
         public string Layer = "";
+        /// <summary>Key of the storey (<see cref="IfcModelData.Storeys"/>) the element belongs to; null = the site</summary>
+        public string Storey;
         public double R = 0.8, G = 0.8, B = 0.8, Transparency;
         /// <summary>Physically based material (Rhino PBR), for GLB; null = not PBR</summary>
         public PbrData Pbr;
+        /// <summary>Building material(s), IfcMaterial or IfcMaterialLayerSet; null = none</summary>
+        public IfcMaterialData Material;
         public IfcMesh Mesh = new IfcMesh();
-        public List<KeyValuePair<string, string>> RhinoProps = new List<KeyValuePair<string, string>>();
-        public List<KeyValuePair<string, string>> UserText = new List<KeyValuePair<string, string>>();
+        /// <summary>Property sets in writing order (GLB: node extras, the first value of a key wins)</summary>
+        public List<IfcPset> Psets = new List<IfcPset>();
+
+        /// <summary>The property set of that name, added at the end when it is new</summary>
+        public List<KeyValuePair<string, string>> Pset(string name)
+        {
+            var p = Psets.FirstOrDefault(x => x.Name == name);
+            if (p == null) Psets.Add(p = new IfcPset { Name = name });
+            return p.Props;
+        }
+    }
+
+    public class IfcPset
+    {
+        public string Name = "";
+        public List<KeyValuePair<string, string>> Props = new List<KeyValuePair<string, string>>();
+    }
+
+    /// <summary>
+    /// Material of an element: one IfcMaterial (Layers empty), or an IfcMaterialLayerSet (walls, slabs, roofs:
+    /// layers from the reference side, thickness in metres). Elements with an equal material share one definition.
+    /// </summary>
+    public class IfcMaterialData
+    {
+        public string Name = "";
+        /// <summary>Material category, e.g. "Concrete"; "" = none</summary>
+        public string Category = "";
+        public List<IfcMaterialLayerData> Layers = new List<IfcMaterialLayerData>();
+    }
+
+    public class IfcMaterialLayerData
+    {
+        public string Material = "";
+        public double Thickness;   // metres
+        public string Category = "";
+    }
+
+    /// <summary>A building storey: key used by the elements, name, elevation of its floor in model z (metres)</summary>
+    public class IfcStoreyData
+    {
+        public string Key = "";
+        public string Name = "";
+        public double Elevation;
     }
 
     public class PbrData
@@ -60,6 +107,14 @@ namespace GeoBim.Core
         public string SiteName = "Site";
         public Guid ProjectId = Guid.NewGuid();
         public List<IfcElementData> Elements = new List<IfcElementData>();
+
+        /// <summary>
+        /// Storeys, lowest first. Empty (Rhino): Project → Site → elements. Otherwise Project → Site → Building →
+        /// storeys, each element in its storey (elements without one stay in the site).
+        /// </summary>
+        public List<IfcStoreyData> Storeys = new List<IfcStoreyData>();
+        /// <summary>IfcBuilding name when there are storeys; "" = the project name</summary>
+        public string BuildingName = "";
 
         public GeoRefKind GeoRef = GeoRefKind.None;
         // MapConversion: map coordinates of the model origin + CRS
@@ -87,16 +142,21 @@ namespace GeoBim.Core
     public static class IfcWriter
     {
         /// <summary>
-        /// Classes the plugin writes; all share the IFC 4 attribute list of
-        /// IfcBuildingElementProxy (… Tag, PredefinedType) so one entity
-        /// template fits, PredefinedType = NOTDEFINED.
+        /// Classes the plugin writes. All but doors and windows share the IFC 4 attribute list of
+        /// IfcBuildingElementProxy (… Tag, PredefinedType), so one entity template fits; doors and windows have
+        /// their own (… Tag, OverallHeight, OverallWidth, PredefinedType, Operation/PartitioningType, UserDefined…).
+        /// PredefinedType = NOTDEFINED.
         /// </summary>
         public static readonly string[] SupportedClasses =
         {
             "IfcBuildingElementProxy", "IfcWall", "IfcSlab", "IfcBeam", "IfcColumn", "IfcRoof",
             "IfcFooting", "IfcMember", "IfcPlate", "IfcRailing", "IfcRamp", "IfcStair",
             "IfcCovering", "IfcCurtainWall", "IfcChimney", "IfcShadingDevice", "IfcFurniture",
-            "IfcGeographicElement"
+            "IfcGeographicElement",
+            // since the Revit plugin
+            "IfcDoor", "IfcWindow", "IfcTransportElement", "IfcBuildingElementPart",
+            "IfcDuctSegment", "IfcPipeSegment", "IfcCableCarrierSegment", "IfcAirTerminal",
+            "IfcLightFixture", "IfcSanitaryTerminal",
         };
 
         /// <summary>"wall", "IfcWall", "IFCWALL" → "IfcWall"; null when unknown</summary>
@@ -229,7 +289,8 @@ namespace GeoBim.Core
             int po = st.Add($"IFCPERSONANDORGANIZATION({Ref(person)},{Ref(org)},$)");
             int app = st.Add($"IFCAPPLICATION({Ref(org)},{Str(model.ApplicationVersion)},{Str(model.Application)},{Str(model.ApplicationId)})");
             long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-            int owner = st.Add($"IFCOWNERHISTORY({Ref(po)},{Ref(app)},$,.ADDED.,$,$,$,{now})");
+            // NOCHANGE: ADDED would need a LastModifiedDate (where rule IfcOwnerHistory.CorrectChangeAction)
+            int owner = st.Add($"IFCOWNERHISTORY({Ref(po)},{Ref(app)},$,.NOCHANGE.,$,$,$,{now})");
 
             int lenUnit = st.Add("IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.)");
             int areaUnit = st.Add("IFCSIUNIT(*,.AREAUNIT.,$,.SQUARE_METRE.)");
@@ -264,9 +325,35 @@ namespace GeoBim.Core
             int site = st.Add($"IFCSITE({P(siteId)},{Ref(owner)},{Str(model.SiteName)},$,$,{Ref(sitePlacement)},$,$,.ELEMENT.,{lat},{lon},{elev},$,$)");
             st.Add($"IFCRELAGGREGATES({P(DerivedGuid(model.ProjectId + "/agg"))},{Ref(owner)},$,$,{Ref(project)},({Ref(site)}))");
 
-            var elementIds = new List<int>();
+            // Building and storeys (only when the model has storeys; storey keys are unique, the first one counts)
+            var storeyIds = new Dictionary<string, int>();
+            var storeyOrder = new List<string>();
+            if (model.Storeys.Count > 0)
+            {
+                int buildingPlacement = st.Add($"IFCLOCALPLACEMENT({Ref(sitePlacement)},{Ref(wcs)})");
+                string buildingName = string.IsNullOrEmpty(model.BuildingName) ? model.ProjectName : model.BuildingName;
+                int building = st.Add($"IFCBUILDING({P(DerivedGuid(model.ProjectId + "/building"))},{Ref(owner)},{Str(buildingName)},$,$,{Ref(buildingPlacement)},$,$,.ELEMENT.,$,$,$)");
+                st.Add($"IFCRELAGGREGATES({P(DerivedGuid(model.ProjectId + "/agg/building"))},{Ref(owner)},$,$,{Ref(site)},({Ref(building)}))");
+                var storeyList = new List<int>();
+                foreach (var s in model.Storeys)
+                {
+                    if (s == null || s.Key == null || storeyIds.ContainsKey(s.Key)) continue;
+                    int pt = st.Add($"IFCCARTESIANPOINT((0.,0.,{Real(s.Elevation)}))");
+                    int ax = st.Add($"IFCAXIS2PLACEMENT3D({Ref(pt)},$,$)");
+                    int pl = st.Add($"IFCLOCALPLACEMENT({Ref(buildingPlacement)},{Ref(ax)})");
+                    int storey = st.Add($"IFCBUILDINGSTOREY({P(DerivedGuid(model.ProjectId + "/storey/" + s.Key))},{Ref(owner)},{Str(s.Name)},$,$,{Ref(pl)},$,$,.ELEMENT.,{Real(s.Elevation)})");
+                    storeyIds[s.Key] = storey;
+                    storeyOrder.Add(s.Key);
+                    storeyList.Add(storey);
+                }
+                st.Add($"IFCRELAGGREGATES({P(DerivedGuid(model.ProjectId + "/agg/storeys"))},{Ref(owner)},$,$,{Ref(building)},{Refs(storeyList)})");
+            }
+
+            var elementIds = new List<int>();                                   // contained in the site
+            var storeyElements = new Dictionary<string, List<int>>();           // contained in a storey
             var layerReps = new Dictionary<string, List<int>>();
             var styleCache = new Dictionary<string, int>();
+            var materialUsers = new Dictionary<string, (Guid Key, IfcMaterialData Material, List<int> Elements)>();
 
             foreach (var e in model.Elements)
             {
@@ -310,8 +397,25 @@ namespace GeoBim.Core
                 int placement = st.Add($"IFCLOCALPLACEMENT({Ref(sitePlacement)},{Ref(wcs)})");
 
                 string cls = NormalizeClass(e.IfcClass) ?? "IfcBuildingElementProxy";
-                int el = st.Add($"{cls.ToUpperInvariant()}({P(e.Id)},{Ref(owner)},{Str(e.Name)},$,{Str(e.ObjectType)},{Ref(placement)},{Ref(shape)},$,.NOTDEFINED.)");
-                elementIds.Add(el);
+                string tag = string.IsNullOrEmpty(e.Tag) ? "$" : Str(e.Tag);
+                string tail =
+                    cls == "IfcDoor" || cls == "IfcWindow" ? $"{tag},$,$,.NOTDEFINED.,.NOTDEFINED.,$" :
+                    $"{tag},.NOTDEFINED.";
+                int el = st.Add($"{cls.ToUpperInvariant()}({P(e.Id)},{Ref(owner)},{Str(e.Name)},$,{Str(e.ObjectType)},{Ref(placement)},{Ref(shape)},{tail})");
+                if (e.Storey != null && storeyIds.ContainsKey(e.Storey))
+                {
+                    if (!storeyElements.TryGetValue(e.Storey, out var list)) storeyElements[e.Storey] = list = new List<int>();
+                    list.Add(el);
+                }
+                else elementIds.Add(el);
+
+                if (e.Material != null && (!string.IsNullOrWhiteSpace(e.Material.Name) || e.Material.Layers.Count > 0))
+                {
+                    string mkey = MaterialKey(e.Material);
+                    if (!materialUsers.TryGetValue(mkey, out var users))
+                        materialUsers[mkey] = users = (DerivedGuid(model.ProjectId + "/material/" + mkey), e.Material, new List<int>());
+                    users.Elements.Add(el);
+                }
 
                 if (!string.IsNullOrEmpty(e.Layer))
                 {
@@ -319,14 +423,19 @@ namespace GeoBim.Core
                     reps.Add(rep);
                 }
 
-                AddPset(st, owner, el, e.Id, "Pset_Rhino", e.RhinoProps);
-                AddPset(st, owner, el, e.Id, "Pset_RhinoUserText", e.UserText);
+                foreach (var ps in e.Psets) AddPset(st, owner, el, e.Id, ps.Name, ps.Props);
             }
 
             if (elementIds.Count > 0)
             {
                 st.Add($"IFCRELCONTAINEDINSPATIALSTRUCTURE({P(DerivedGuid(model.ProjectId + "/contained"))},{Ref(owner)},$,$,{Refs(elementIds)},{Ref(site)})");
             }
+            foreach (var key in storeyOrder)
+            {
+                if (!storeyElements.TryGetValue(key, out var list)) continue;
+                st.Add($"IFCRELCONTAINEDINSPATIALSTRUCTURE({P(DerivedGuid(model.ProjectId + "/contained/" + key))},{Ref(owner)},$,$,{Refs(list)},{Ref(storeyIds[key])})");
+            }
+            AddMaterials(st, owner, materialUsers.Values);
             foreach (var kv in layerReps)
             {
                 st.Add($"IFCPRESENTATIONLAYERASSIGNMENT({Str(kv.Key)},$,{Refs(kv.Value)},$)");
@@ -345,6 +454,49 @@ namespace GeoBim.Core
             sb.Append("ENDSEC;\n");
             sb.Append("END-ISO-10303-21;\n");
             return sb.ToString();
+        }
+
+        /// <summary>Equal materials (name, category, layers) share one IFC definition</summary>
+        static string MaterialKey(IfcMaterialData m)
+        {
+            var sb = new StringBuilder();
+            sb.Append(m.Name).Append('\u0001').Append(m.Category);
+            foreach (var l in m.Layers) sb.Append('\u0002').Append(l.Material).Append('\u0001').Append(Real(l.Thickness)).Append('\u0001').Append(l.Category);
+            return sb.ToString();
+        }
+
+        /// <summary>
+        /// IfcMaterial per distinct name (shared by layers too), IfcMaterialLayerSet per distinct layer build-up, and one
+        /// IfcRelAssociatesMaterial per material definition with all its elements
+        /// </summary>
+        static void AddMaterials(Step st, int owner, IEnumerable<(Guid Key, IfcMaterialData Material, List<int> Elements)> users)
+        {
+            var materials = new Dictionary<string, int>();
+            int Material(string name, string category)
+            {
+                name = string.IsNullOrWhiteSpace(name) ? "Unnamed" : name;
+                string key = name + "\u0001" + (category ?? "");
+                if (!materials.TryGetValue(key, out int id))
+                    materials[key] = id = st.Add($"IFCMATERIAL({Str(name)},$,{(string.IsNullOrEmpty(category) ? "$" : Str(category))})");
+                return id;
+            }
+
+            foreach (var (key, m, elements) in users)
+            {
+                int definition;
+                if (m.Layers.Count == 0) definition = Material(m.Name, m.Category);
+                else
+                {
+                    var layers = new List<int>();
+                    foreach (var l in m.Layers)
+                    {
+                        int mat = Material(l.Material, l.Category);
+                        layers.Add(st.Add($"IFCMATERIALLAYER({Ref(mat)},{Real(Math.Max(0, l.Thickness))},$,{Str(l.Material)},$,{(string.IsNullOrEmpty(l.Category) ? "$" : Str(l.Category))},$)"));
+                    }
+                    definition = st.Add($"IFCMATERIALLAYERSET({Refs(layers)},{Str(string.IsNullOrWhiteSpace(m.Name) ? "Layers" : m.Name)},$)");
+                }
+                st.Add($"IFCRELASSOCIATESMATERIAL({Str(CompressGuid(key))},{Ref(owner)},$,$,{Refs(elements)},{Ref(definition)})");
+            }
         }
 
         static void AddPset(Step st, int owner, int element, Guid elementId, string name, List<KeyValuePair<string, string>> props)

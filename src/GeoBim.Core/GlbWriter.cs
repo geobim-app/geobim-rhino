@@ -84,7 +84,7 @@ namespace GeoBim.Core
                     ["primitives"] = new[] { new Dictionary<string, object> { ["attributes"] = attributes, ["indices"] = idxAcc, ["material"] = mat, ["mode"] = 4 } }
                 });
                 var extras = new Dictionary<string, string>();
-                foreach (var kv in e.RhinoProps.Concat(e.UserText)) if (!extras.ContainsKey(kv.Key)) extras[kv.Key] = kv.Value;
+                foreach (var kv in e.Psets.SelectMany(p => p.Props)) if (!extras.ContainsKey(kv.Key)) extras[kv.Key] = kv.Value;
                 nodes.Add(new Dictionary<string, object> { ["name"] = e.Name, ["mesh"] = meshes.Count - 1, ["extras"] = extras });
             }
             if (nodes.Count == 0) throw new InvalidOperationException("no geometry to write");

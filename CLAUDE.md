@@ -18,6 +18,12 @@ what changed recently.
   Then run `python tests/check_exports.py` (system Python with ifcopenshell 0.9 and pyproj). It validates the
   schema, compares absolute coordinates between the cases and checks positions, true north and the ion frames
   against pyproj. Exit code 0 means everything passed.
+- IFC and GLB writers: `dotnet run` in `tests/ifc_check`, then `python tests/ifc_check/check_ifc.py`. The first
+  checks that a Rhino-like model still gives `tests/ifc_check/golden_rhino.ifc` (timestamps ignored; change the
+  golden file only for an intended change of the Rhino output, and say so in the CHANGELOG) and writes a
+  Revit-like model (building, storeys, doors, windows, MEP classes, tags, layer sets) to `tests/out/ifc_check/`;
+  the second validates both IFCs with IfcOpenShell including the schema's where rules, checks the structure and
+  the GLB. The geobim-tiler can tile the Revit-like file to check `levels.json`.
 - Projection maths and search parsing: `dotnet run` in `tests/geo_check` checks `GeoProj.cs` (LV95, UTM,
   convergence, parsing of typed positions) against pyproj values and the parsing of swisstopo's and Nominatim's
   answers; all must pass. `dotnet run online` also searches both services once.

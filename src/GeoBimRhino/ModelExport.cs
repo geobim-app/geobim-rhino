@@ -334,12 +334,13 @@ namespace GeoBimRhino
                          ?? ClassFromLayer(layerPath)
                          ?? "IfcBuildingElementProxy";
 
-            e.RhinoProps.Add(new KeyValuePair<string, string>("Layer", layerPath));
-            if (!string.IsNullOrWhiteSpace(attrs.Name)) e.RhinoProps.Add(new KeyValuePair<string, string>("Name", attrs.Name));
-            e.RhinoProps.Add(new KeyValuePair<string, string>("ObjectId", obj.Id.ToString()));
-            e.RhinoProps.Add(new KeyValuePair<string, string>("Type", type));
-            if (it.Block != null) e.RhinoProps.Add(new KeyValuePair<string, string>("Block", it.Block));
-            if (mat != null && !string.IsNullOrWhiteSpace(mat.Name)) e.RhinoProps.Add(new KeyValuePair<string, string>("Material", mat.Name));
+            var rhinoProps = e.Pset("Pset_Rhino");
+            rhinoProps.Add(new KeyValuePair<string, string>("Layer", layerPath));
+            if (!string.IsNullOrWhiteSpace(attrs.Name)) rhinoProps.Add(new KeyValuePair<string, string>("Name", attrs.Name));
+            rhinoProps.Add(new KeyValuePair<string, string>("ObjectId", obj.Id.ToString()));
+            rhinoProps.Add(new KeyValuePair<string, string>("Type", type));
+            if (it.Block != null) rhinoProps.Add(new KeyValuePair<string, string>("Block", it.Block));
+            if (mat != null && !string.IsNullOrWhiteSpace(mat.Name)) rhinoProps.Add(new KeyValuePair<string, string>("Material", mat.Name));
 
             AddUserText(e, attrs.GetUserStrings());
             if (it.Source != obj) AddUserText(e, it.Source.Attributes.GetUserStrings());
@@ -380,10 +381,11 @@ namespace GeoBimRhino
         static void AddUserText(IfcElementData e, NameValueCollection strings)
         {
             if (strings == null) return;
+            var userText = e.Pset("Pset_RhinoUserText");
             foreach (string key in strings.AllKeys)
             {
-                if (string.IsNullOrWhiteSpace(key) || e.UserText.Any(kv => kv.Key == key)) continue;
-                e.UserText.Add(new KeyValuePair<string, string>(key, strings[key]));
+                if (string.IsNullOrWhiteSpace(key) || userText.Any(kv => kv.Key == key)) continue;
+                userText.Add(new KeyValuePair<string, string>(key, strings[key]));
             }
         }
 

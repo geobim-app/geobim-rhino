@@ -5,6 +5,23 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **More IFC classes** (`IfcWriter.cs`): user text `IfcClass` (or a layer name) can now also give `IfcDoor`,
+  `IfcWindow`, `IfcTransportElement`, `IfcBuildingElementPart`, `IfcDuctSegment`, `IfcPipeSegment`,
+  `IfcCableCarrierSegment`, `IfcAirTerminal`, `IfcLightFixture` and `IfcSanitaryTerminal`; before, these became
+  proxies.
+- **IFC writer for the Revit plugin** (`IfcWriter.cs`, shared core): optional building and storeys (elements
+  contained in their storey, which the geobim-tiler turns into `levels.json`), IFC `Tag`, any number of named
+  property sets, and materials (`IfcMaterial`, layer sets with thickness and category; equal materials share one
+  definition). The Rhino plugin does not use them yet: its IFC stays as it was. `tests/ifc_check` checks both
+  (golden file for the Rhino output, IfcOpenShell validation including where rules).
+
+### Fixed
+
+- **IFC owner history** (`IfcWriter.cs`): `ChangeAction` is now `NOCHANGE`. `ADDED` without a `LastModifiedDate`
+  broke the IFC 4 where rule `IfcOwnerHistory.CorrectChangeAction`, which strict validators report.
+
 ### Changed
 
 - **Shared core for the Rhino and Revit plugins** (`src/GeoBim.Core/`): the code without Rhino types (projections,

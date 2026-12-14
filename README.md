@@ -162,9 +162,10 @@ ion's BIM/CAD tiler turns it into a 3D Tiles asset.
   4. else `IfcBuildingElementProxy`.
 
   Supported: Wall, Slab, Beam, Column, Roof, Footing, Member, Plate, Railing, Ramp, Stair, Covering,
-  CurtainWall, Chimney, ShadingDevice, Furniture, GeographicElement, BuildingElementProxy — the classes
-  whose IFC 4 attributes match those of the proxy. Other classes (doors, windows, piles, bridge parts …)
-  become proxies. `PredefinedType` is always `NOTDEFINED`.
+  CurtainWall, Chimney, ShadingDevice, Furniture, GeographicElement, BuildingElementProxy, Door, Window,
+  TransportElement, BuildingElementPart, DuctSegment, PipeSegment, CableCarrierSegment, AirTerminal,
+  LightFixture, SanitaryTerminal. Other classes (piles, bridge parts …) become proxies. `PredefinedType`
+  is always `NOTDEFINED`.
 - **Colour**: display colour (object / layer / parent), transparency from the material.
 - **Properties**: `Pset_Rhino` (Layer path, Name, ObjectId, Type, Block, Material) and
   `Pset_RhinoUserText` (all user text keys) — shown in geoBIM.app's InfoBox and filters.
