@@ -23,10 +23,14 @@ namespace GeoBim.Core
     /// marker, the outline follows it. Show mode: just the map. After a pick the page reads the terrain
     /// height there from Mapterhorn's Terrarium tiles (tiles.mapterhorn.com, heights above sea level; the
     /// browser decodes the WebP).
-    /// The page talks to the plugin through document.title: "geobim:lat,lon" reports a click,
-    /// "geobim:lat,lon,height" adds the terrain, "geobim-search:n:text" asks for a search, which the plugin
-    /// runs (<see cref="SearchScript"/>: Places, swisstopo and Nominatim, with the plugin's User-Agent and
-    /// Nominatim's rate limit) and hands back by running the returned showHits(…) script in the page.
+    /// The page talks to the plugin with messages: "geobim:lat,lon" reports a click, "geobim:lat,lon,height" adds
+    /// the terrain, "geobim-search:n:text" asks for a search, which the plugin runs (Places: swisstopo and
+    /// Nominatim, with the plugin's User-Agent and Nominatim's rate limit).
+    /// Two ways to carry them:
+    /// - In a WebView of the plugin's own (Rhino) the page sets document.title; the plugin runs the search and
+    ///   hands the hits back by running <see cref="SearchScript"/>'s showHits(…) in the page.
+    /// - In the user's browser (Revit, <see cref="MapBrowser"/>) the page posts them to <see cref="Options.Post"/>
+    ///   on 127.0.0.1, gets the hits as the answer, and has its own OK and Cancel ("geobim-ok", "geobim-cancel").
     /// No UI types: the window around it belongs to the plugin.
     /// </summary>
     public static class MapPage
@@ -39,6 +43,10 @@ namespace GeoBim.Core
             public List<(double East, double North)> Outline;      // pick: outline in metres east/north of the marker
             public List<(double Lat, double Lon)> OutlineLatLon;   // show: outline at its place
             public bool Swiss;                                     // start on swisstopo's map (else BKG's)
+            /// <summary>Browser mode: URL the page posts its messages to (set by <see cref="MapBrowser"/>); null = document.title</summary>
+            public string Post;
+            /// <summary>Browser mode: the application waiting for the page, for its texts ("Revit")</summary>
+            public string Host;
         }
 
         /// <summary>The picked position and, when Mapterhorn answered, the terrain height there</summary>
@@ -48,7 +56,7 @@ namespace GeoBim.Core
             public double? Terrain;   // metres above sea level (Mapterhorn)
         }
 
-        public enum MessageKind { None, Search, Position }
+        public enum MessageKind { None, Search, Position, Ok, Cancel }
 
         /// <summary>A message from the page (its document.title)</summary>
         public class Message
@@ -63,6 +71,8 @@ namespace GeoBim.Core
         public static Message Parse(string title)
         {
             var t = title ?? "";
+            if (t == "geobim-ok") return new Message { Kind = MessageKind.Ok };
+            if (t == "geobim-cancel") return new Message { Kind = MessageKind.Cancel };
             if (t.StartsWith("geobim-search:", StringComparison.Ordinal))
             {
                 var rest = t.Substring(14);
@@ -102,17 +112,21 @@ namespace GeoBim.Core
 
         /// <summary>Runs a search for the page (call it off the UI thread) and returns the script to run in the page:
         /// showHits({hits, note, osm}) or showHits({error})</summary>
-        public static async Task<string> SearchScript(string text)
+        public static async Task<string> SearchScript(string text) =>
+            "showHits(" + await SearchJson(text).ConfigureAwait(false) + ")";
+
+        /// <summary>The search's answer as JSON for showHits: {hits, note, osm} or {error}</summary>
+        public static async Task<string> SearchJson(string text)
         {
             try
             {
                 var res = await Places.Search(text).ConfigureAwait(false);
                 var hits = res.Hits.Select(h => new { label = h.Label, source = h.Source, lat = h.Lat, lon = h.Lon }).ToList();
-                return "showHits(" + JsonSerializer.Serialize(new { hits, note = res.Note, osm = Nominatim.Attribution }) + ")";
+                return JsonSerializer.Serialize(new { hits, note = res.Note, osm = Nominatim.Attribution });
             }
             catch (Exception ex)
             {
-                return "showHits(" + JsonSerializer.Serialize(new { error = "search failed: " + ((ex as AggregateException)?.InnerException?.Message ?? ex.Message) }) + ")";
+                return JsonSerializer.Serialize(new { error = "search failed: " + ((ex as AggregateException)?.InnerException?.Message ?? ex.Message) });
             }
         }
 
@@ -128,6 +142,9 @@ namespace GeoBim.Core
             cfg.Append(",lon:").Append(o.Lon.HasValue ? Num(o.Lon.Value) : "null");
             cfg.Append(",outline:").Append(o.Outline == null ? "null" : "[" + string.Join(",", o.Outline.Select(p => $"[{Num(p.East)},{Num(p.North)}]")) + "]");
             cfg.Append(",outlineLatLon:").Append(o.OutlineLatLon == null ? "null" : "[" + string.Join(",", o.OutlineLatLon.Select(p => $"[{Num(p.Lat)},{Num(p.Lon)}]")) + "]");
+            // browser mode only, so the WebView page's settings stay as they were
+            if (o.Post != null) cfg.Append(",post:").Append(JsonSerializer.Serialize(o.Post));
+            if (o.Host != null) cfg.Append(",host:").Append(JsonSerializer.Serialize(o.Host));
             cfg.Append("}");
             return Page.Replace("/*CFG*/null", cfg.ToString());
         }
@@ -148,6 +165,10 @@ html,body,#map{height:100%;margin:0;font:13px system-ui,sans-serif}
 #hits div{padding:6px 9px;cursor:pointer;border-top:1px solid #eee}
 #hits div:hover{background:#eef6ff}
 .leaflet-container{cursor:crosshair}
+#done{position:absolute;bottom:28px;left:50%;transform:translateX(-50%);z-index:1000;display:flex;gap:8px;align-items:center;background:#fff;padding:8px 10px;border-radius:4px;box-shadow:0 2px 6px rgba(0,0,0,.3)}
+#done button{padding:5px 14px;border:1px solid #aaa;border-radius:4px;background:#fff;font:inherit;cursor:pointer}
+#done button:disabled{opacity:.5;cursor:default}
+#bye{padding:2em;font:16px system-ui,sans-serif}
 .leaflet-image-layer.naip{animation:naipin .35s ease-out}
 @keyframes naipin{from{opacity:0}to{opacity:1}}
 </style></head><body>
@@ -155,6 +176,12 @@ html,body,#map{height:100%;margin:0;font:13px system-ui,sans-serif}
 <div id=""bar""><div id=""row""><input id=""q"" placeholder=""Search a place or address""><button id=""go"" title=""Search"">Search</button></div><div id=""hits""></div></div>
 <script>
 var cfg = /*CFG*/null;
+// Messages to the plugin: in the user's browser (cfg.post, served by the plugin on 127.0.0.1) a POST, whose
+// promise the caller may use; in the plugin's own WebView document.title, which the plugin watches
+function send(msg) {
+  if (!cfg.post) { document.title = msg; return null; }
+  return fetch(cfg.post, {method: 'POST', body: msg, headers: {'Content-Type': 'text/plain;charset=utf-8'}});
+}
 function swiss(layer, ext, maxNative) {
   return L.tileLayer('https://wmts.geo.admin.ch/1.0.0/' + layer + '/default/current/3857/{z}/{x}/{y}.' + ext,
     {maxZoom: 21, maxNativeZoom: maxNative, attribution: '&copy; swisstopo'});
@@ -289,14 +316,16 @@ function place(lat, lon, report) {
   }
   if (report) {
     var ll = lat.toFixed(8) + ',' + lon.toFixed(8);
-    document.title = 'geobim:' + ll;
+    send('geobim:' + ll);
+    status(lat, lon, null);
     terrainAt(lat, lon).then(function (h) {
       if (h === undefined || h === null || !isFinite(h)) return;
       if (!terrainCredit) {
         map.attributionControl.addAttribution('Terrain &copy; <a href=""https://mapterhorn.com/attribution"">Mapterhorn</a>');
         terrainCredit = true;
       }
-      document.title = 'geobim:' + ll + ',' + h.toFixed(2);
+      send('geobim:' + ll + ',' + h.toFixed(2));
+      status(lat, lon, h);
     }).catch(function () { /* no height: the command asks for it */ });
   }
 }
@@ -331,7 +360,9 @@ function search() {
   if (!text) return;
   hits.innerHTML = '';
   note('searching ...');
-  document.title = 'geobim-search:' + (++searches) + ':' + text;
+  var answer = send('geobim-search:' + (++searches) + ':' + text);
+  if (answer) answer.then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    .then(showHits).catch(function (e) { showHits({error: 'search failed: ' + e.message}); });
 }
 function showHits(r) {
   hits.innerHTML = '';
@@ -357,6 +388,41 @@ function showHits(r) {
   if (!r.hits.length) note('nothing found (swisstopo in Switzerland, OpenStreetMap elsewhere)');
   if (r.note) note(r.note);
   if (osm) note('Places outside Switzerland: ' + r.osm);
+}
+// Browser mode: OK and Cancel in the page (the plugin's own window has them otherwise)
+var okButton = null, statusLine = null;
+function status(lat, lon, h) {
+  if (!statusLine) return;
+  statusLine.textContent = lat.toFixed(6) + '\u00b0 N, ' + lon.toFixed(6) + '\u00b0 E'
+    + (h !== null ? ' \u2014 terrain ' + h.toFixed(1) + ' m (Mapterhorn)' : '');
+  okButton.disabled = false;
+}
+function finish(msg) {
+  var host = cfg.host || 'the application';
+  function bye(text) { document.body.innerHTML = '<p id=""bye""></p>'; document.getElementById('bye').textContent = text; }
+  send(msg).then(function (r) {
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    bye((msg === 'geobim-ok' ? 'Position sent to ' : 'Back to ') + host + '. You can close this tab.');
+  }).catch(function () { bye(host + ' is not waiting for this map any more. You can close this tab.'); });
+}
+if (cfg.post) {
+  var panel = document.createElement('div');
+  panel.id = 'done';
+  statusLine = document.createElement('span');
+  statusLine.textContent = cfg.pick ? 'Click the point on the map, or search a place or address.' : 'Orange: the model\u2019s outline.';
+  okButton = document.createElement('button');
+  okButton.textContent = cfg.pick ? 'OK' : 'Close';
+  okButton.disabled = cfg.pick;
+  okButton.onclick = function () { finish(cfg.pick ? 'geobim-ok' : 'geobim-cancel'); };
+  panel.appendChild(statusLine);
+  panel.appendChild(okButton);
+  if (cfg.pick) {
+    var cancelButton = document.createElement('button');
+    cancelButton.textContent = 'Cancel';
+    cancelButton.onclick = function () { finish('geobim-cancel'); };
+    panel.appendChild(cancelButton);
+  }
+  document.body.appendChild(panel);
 }
 q.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') search(); });
 document.getElementById('go').addEventListener('click', search);

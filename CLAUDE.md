@@ -18,6 +18,10 @@ what changed recently.
   Then run `python tests/check_exports.py` (system Python with ifcopenshell 0.9 and pyproj). It validates the
   schema, compares absolute coordinates between the cases and checks positions, true north and the ion frames
   against pyproj. Exit code 0 means everything passed.
+- Map page in the browser: `dotnet run` in `tests/map_check` checks `MapBrowser.cs` without a browser (page,
+  messages, search, OK, Cancel; foreign Host, Origin and paths refused). `dotnet run open` opens it in the default
+  browser to try by hand; its search answers from a fixed list. The page itself changed for both plugins: after a
+  change, also try the Rhino map window (pick, search, terrain).
 - IFC and GLB writers: `dotnet run` in `tests/ifc_check`, then `python tests/ifc_check/check_ifc.py`. The first
   checks that a Rhino-like model still gives `tests/ifc_check/golden_rhino.ifc` (timestamps ignored; change the
   golden file only for an intended change of the Rhino output, and say so in the CHANGELOG) and writes a
@@ -64,6 +68,7 @@ and test both.
 | `GeoAdmin.cs` | swisstopo search and terrain height (geo.admin.ch API, Switzerland) |
 | `Places.cs` | Place search for `GeoBIMLocation`: swisstopo and OpenStreetMap's Nominatim in parallel, Nominatim's rate limit and cache |
 | `MapPage.cs` | The map page (Leaflet, swisstopo, BKG, USGS tiles, Mapterhorn terrain), its messages and the search for it |
+| `MapBrowser.cs` | The map page in the user's browser (Revit): HTTP server on 127.0.0.1, secret path, Host and Origin checks |
 | `CrsDetect.cs` | Which EPSG code map coordinates belong to |
 | `IfcWriter.cs` | IFC 4 STEP writer without external libraries; also defines `IfcModelData` |
 | `GlbWriter.cs` | Binary glTF 2.0 with PBR materials |

@@ -7,6 +7,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Map page in the user's browser** (`MapBrowser.cs`, shared core; for the Revit plugin): the same page, served
+  on `127.0.0.1` with a random secret path, posts its messages to the plugin instead of setting the window title,
+  and gets its own OK and Cancel. In Rhino's map window nothing changes. `tests/map_check` checks it.
+
 - **More IFC classes** (`IfcWriter.cs`): user text `IfcClass` (or a layer name) can now also give `IfcDoor`,
   `IfcWindow`, `IfcTransportElement`, `IfcBuildingElementPart`, `IfcDuctSegment`, `IfcPipeSegment`,
   `IfcCableCarrierSegment`, `IfcAirTerminal`, `IfcLightFixture` and `IfcSanitaryTerminal`; before, these became
