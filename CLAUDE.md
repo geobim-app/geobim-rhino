@@ -31,6 +31,9 @@ what changed recently.
 - Projection maths and search parsing: `dotnet run` in `tests/geo_check` checks `GeoProj.cs` (LV95, UTM,
   convergence, parsing of typed positions) against pyproj values and the parsing of swisstopo's and Nominatim's
   answers; all must pass. `dotnet run online` also searches both services once.
+- Cesium ion sign-in: `dotnet run` in `tests/oauth_check` checks `IonOAuth.cs` without ion (PKCE against Python's
+  hashlib, the sign-in URL, the loopback redirect with a fake browser incl. a wrong state and a declined sign-in,
+  the token answers).
 - Geoid grids: `python tools/make_geoid.py` rebuilds `src/GeoBim.Core/Resources/geoid/*.bin` from PROJ-data
   (pyproj fetches the grids from cdn.proj.org); they are embedded resources of the plugin.
 - Toolbar: `python tools/make_icons.py && python tools/make_rui.py`. Buttons and their left/right macros are in
@@ -74,6 +77,7 @@ and test both.
 | `GlbWriter.cs` | Binary glTF 2.0 with PBR materials |
 | `GeoBimClient.cs` | geoBIM.app HTTP API, `ProgressStreamContent` for upload progress |
 | `IonClient.cs`, `AwsSigV4.cs` | Cesium ion REST API and the S3 upload (own SigV4, no AWS SDK) |
+| `IonOAuth.cs` | Cesium ion sign-in: OAuth2 code + PKCE in the browser, redirect to 127.0.0.1 (free port), token exchange and refresh; the plugin passes its own client id (Revit: 2561, "geoBIM.app (Revit)") |
 
 Georeferencing order in `ModelExport.Build`:
 1. The document's map origin, if the geometry is local. This writes `IfcMapConversion` from it.
