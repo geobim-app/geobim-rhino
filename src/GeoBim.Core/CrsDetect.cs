@@ -9,7 +9,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace GeoBimRhino
+namespace GeoBim.Core
 {
     public class CrsCandidate
     {

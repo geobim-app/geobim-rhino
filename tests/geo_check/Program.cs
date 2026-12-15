@@ -6,7 +6,7 @@
 // "dotnet run online" also searches both services once for "Lindau".
 using System;
 using System.Linq;
-using GeoBimRhino;
+using GeoBim.Core;
 
 static class Program
 {
@@ -62,6 +62,7 @@ static class Program
 
     static int Main(string[] args)
     {
+        GeoBimHost.Configure("Rhino", "GeoBIMSettings");   // the User-Agent of `dotnet run online` is the Rhino plugin's
         const double m = 111320.0;   // metres per degree latitude (roughly)
         foreach (var r in Refs)
         {

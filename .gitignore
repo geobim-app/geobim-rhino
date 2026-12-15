@@ -3,4 +3,6 @@ obj/
 *.user
 .vs/
 tests/out/
+examples/out/
 dist/
+__pycache__/

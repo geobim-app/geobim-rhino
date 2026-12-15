@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Checks src/GeoBimRhino/AwsSigV4.cs against AWS's published S3 examples.
+  <!-- Checks src/GeoBim.Core/AwsSigV4.cs against AWS's published S3 examples.
        Run: dotnet run, with the project folder tests/sigv4_check -->
 
   <PropertyGroup>
@@ -8,7 +8,5 @@
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
   </PropertyGroup>
-  <ItemGroup>
-    <Compile Include="..\..\src\GeoBimRhino\AwsSigV4.cs" Link="AwsSigV4.cs" />
-  </ItemGroup>
+  <Import Project="..\..\src\GeoBim.Core\GeoBim.Core.props" />
 </Project>

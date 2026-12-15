@@ -9,7 +9,7 @@ using System;
 using System.IO;
 using System.IO.Compression;
 
-namespace GeoBimRhino
+namespace GeoBim.Core
 {
     /// <summary>
     /// Geoid undulation N (ellipsoidal height − height above sea level) at a WGS84 position, from the
@@ -75,7 +75,7 @@ namespace GeoBimRhino
 
         static Grid Load(string name)
         {
-            using (var s = typeof(Geoid).Assembly.GetManifestResourceStream("GeoBimRhino.geoid." + name))
+            using (var s = typeof(Geoid).Assembly.GetManifestResourceStream("GeoBim.Core.geoid." + name))
             {
                 if (s == null) return null;
                 using (var br = new BinaryReader(s))

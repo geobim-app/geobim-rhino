@@ -18,7 +18,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace GeoBimRhino
+namespace GeoBim.Core
 {
     /// <summary>
     /// Cesium ion REST API (https://cesium.com/learn/ion/ion-upload-rest/), with an
@@ -67,7 +67,7 @@ namespace GeoBimRhino
         {
             var req = new HttpRequestMessage(method, url);
             req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _token);
-            req.Headers.UserAgent.ParseAdd("geobim-rhino/" + GeoBimPlugin.PluginVersion);
+            req.Headers.UserAgent.ParseAdd(GeoBimHost.ApiUserAgent);
             return req;
         }
 

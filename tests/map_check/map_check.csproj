@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Checks src/GeoBim.Core/MapBrowser.cs (the map page in the user's browser, as the Revit plugin uses it)
+       without a browser: page, messages, search, OK, Cancel, and that foreign requests are refused.
+       Run: dotnet run (project folder tests/map_check).
+       "dotnet run open" opens the page in the default browser to try it by hand (search answers from a fixed
+       list, no search service is asked); "dotnet run serve" only prints the address (for a browser test). -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+  <Import Project="..\..\src\GeoBim.Core\GeoBim.Core.props" />
+</Project>

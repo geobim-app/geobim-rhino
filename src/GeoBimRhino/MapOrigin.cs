@@ -8,6 +8,7 @@
 using System;
 using System.Globalization;
 using Rhino;
+using GeoBim.Core;
 
 namespace GeoBimRhino
 {

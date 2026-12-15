@@ -1,0 +1,20 @@
+<Project>
+  <!-- geoBIM.app core: code without Rhino or Revit types, shared by the plugins and the tests.
+       Compiled into the importing project's own assembly (linked source, no extra DLL), so each
+       plugin still ships as one file. Import it from a .csproj:
+         <Import Project="..\GeoBim.Core\GeoBim.Core.props" />
+       The plugin calls GeoBimHost.Configure("<Product>") when it loads. -->
+
+  <PropertyGroup>
+    <GeoBimCoreDir>$(MSBuildThisFileDirectory)</GeoBimCoreDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(GeoBimCoreDir)*.cs" Link="GeoBim.Core\%(Filename)%(Extension)" />
+    <!-- Geoid grids for Cesium ion heights (tools/make_geoid.py): EGM2008 (NGA, public domain),
+         GCG2016 (BKG, CC BY 4.0, "Derived from work by BKG") -->
+    <EmbeddedResource Include="$(GeoBimCoreDir)Resources\geoid\*.bin"
+                      LogicalName="GeoBim.Core.geoid.%(Filename)%(Extension)"
+                      Link="GeoBim.Core\Resources\geoid\%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

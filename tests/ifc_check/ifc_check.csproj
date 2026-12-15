@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Checks src/GeoBim.Core/IfcWriter.cs and GlbWriter.cs without Rhino or Revit:
+       - a Rhino-like model (no storeys, Pset_Rhino, Pset_RhinoUserText) must give golden_rhino.ifc, written by the
+         writer before storeys and materials were added (timestamps ignored);
+       - a Revit-like model (building, storeys, doors, windows, MEP classes, tags, layer sets) is written to
+         tests/out/ifc_check/revit_like.ifc and .glb for check_ifc.py (IfcOpenShell).
+       Run: dotnet run (project folder tests/ifc_check), then python tests/ifc_check/check_ifc.py -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+  <Import Project="..\..\src\GeoBim.Core\GeoBim.Core.props" />
+</Project>

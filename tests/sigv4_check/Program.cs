@@ -3,7 +3,7 @@
 // a single chunk", examples GET Object and PUT Object; example credentials).
 using System;
 using System.Collections.Generic;
-using GeoBimRhino;
+using GeoBim.Core;
 
 static class Program
 {

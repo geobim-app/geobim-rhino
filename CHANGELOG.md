@@ -5,6 +5,73 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.4.0] — 2026-12-15
+
+### Added
+
+- **Settings dialog** (`GeoBIMSettings`, toolbar **Settings**), the same as geoBIM.app for Revit's: server as
+  Live / Beta / Other server, the plugin token for that server (hidden field; empty keeps the stored one), its
+  connection test, Cesium ion, EPSG and UTM default, in light or dark as Rhino is. `-GeoBIMSettings` keeps the
+  command-line options for scripts.
+- **Upload dialogs** (`GeoBIMUpload`, `GeoBIMUploadIon`), as in geoBIM.app for Revit: the objects are chosen as
+  before, then a dialog asks the name, IFC or GLB, replace or new model (geoBIM.app) or the asset name, the Cesium
+  ion account (sign in there) and the geoid undulation N with the resulting ellipsoidal height (Cesium ion), and
+  shows where the model lies, with a warning when a format cannot be placed. The upload then runs in a window
+  beside Rhino with its steps (exported, sent with progress, converted or tiled, opened), the server's notes and
+  *Open in geoBIM.app* / *Open in Cesium ion*; closing it while sending cancels the upload. A units warning, a
+  missing token or position are asked in the same look. The `-` commands keep the command line for scripts.
+- **Location dialog** (`GeoBIMLocation`), as in geoBIM.app for Revit: the point of the model (model origin or
+  picked), its position (typed, or picked on the map with place and address search), height, map north (also drawn
+  in the model) and the coordinate system, with a preview of the coordinate system, the point, the model origin and
+  Rhino's Location before anything is written; afterwards a window shows what was stored, with *Show on map*. The
+  footer has *Show on map* and *Remove the map origin*. The map window's bottom bar is in the dialogs' look and
+  shows what was picked. `-GeoBIMLocation` keeps the command-line prompts (with the address search there) for
+  scripts.
+- **Dialog look shared with the Revit plugin**: `UI/Theme.cs` draws Revit's cards, fields, choice cards, callouts,
+  buttons and progress in Eto (so also on the Mac); the colours come from the core's `UiPalette`, which Revit's
+  theme now uses too. The header icons are drawn from the toolbar's SVGs (`tools/make_icons.py`,
+  `Resources/icons/`). `tests/ui_preview` renders the dialogs to PNG without Rhino.
+- **Cesium ion sign-in** (`IonAccess.cs`, shared core; Revit's sign-in now uses it), as in Revit: Settings and the
+  upload dialog have *Sign in…*, which opens Cesium ion in the browser for the plugin's own OAuth client
+  "geoBIM.app (Rhino)" (client id 2562); no access token to create and paste any more. The sign-in renews itself;
+  Settings shows until when, and *Sign out* forgets it. An access token stored by an earlier version keeps working
+  until you sign in, which replaces it. `-GeoBIMSettings` keeps the `IonToken` option for scripts.
+
+- **Map page in the user's browser** (`MapBrowser.cs`, shared core; for the Revit plugin): the same page, served
+  on `127.0.0.1` with a random secret path, posts its messages to the plugin instead of setting the window title,
+  and gets its own OK and Cancel. In Rhino's map window nothing changes. `tests/map_check` checks it.
+
+- **More IFC classes** (`IfcWriter.cs`): user text `IfcClass` (or a layer name) can now also give `IfcDoor`,
+  `IfcWindow`, `IfcTransportElement`, `IfcBuildingElementPart`, `IfcDuctSegment`, `IfcPipeSegment`,
+  `IfcCableCarrierSegment`, `IfcAirTerminal`, `IfcLightFixture` and `IfcSanitaryTerminal`; before, these became
+  proxies.
+- **IFC writer for the Revit plugin** (`IfcWriter.cs`, shared core): optional building and storeys (elements
+  contained in their storey, which the geobim-tiler turns into `levels.json`), IFC `Tag`, any number of named
+  property sets, and materials (`IfcMaterial`, layer sets with thickness and category; equal materials share one
+  definition). The Rhino plugin does not use them yet: its IFC stays as it was. `tests/ifc_check` checks both
+  (golden file for the Rhino output, IfcOpenShell validation including where rules).
+
+### Fixed
+
+- **Build with the .NET 10 SDK** (`ModelExport.cs`): C# 14 binds `array.Reverse()` to the in-place span method,
+  which returns nothing, so the plugin did not compile; the layer path is now reversed with LINQ as before.
+- **Toolbar after an update**: the Package Manager installs each version into its own folder, where Rhino did not
+  reopen the toolbar, and the plugin opened it only once ever. It now opens it again when it was loaded from another
+  place than last time (and closes the earlier version's toolbar file); a toolbar you closed stays closed.
+- **IFC owner history** (`IfcWriter.cs`): `ChangeAction` is now `NOCHANGE`. `ADDED` without a `LastModifiedDate`
+  broke the IFC 4 where rule `IfcOwnerHistory.CorrectChangeAction`, which strict validators report.
+
+### Changed
+
+- **Toolbar**: the Cesium ion button's right click is now **Cesium ion account** and opens Settings (it asked for
+  the token on the command line).
+
+- **Shared core for the Rhino and Revit plugins** (`src/GeoBim.Core/`): the code without Rhino types (projections,
+  geoid, place search, map page, IFC and GLB writers, geoBIM.app and Cesium ion clients) moved into its own folder,
+  namespace `GeoBim.Core`, which `GeoBim.Core.props` compiles into the `.rhp` as before (still one file, no new
+  dependency). The map window's page moved from `MapPicker.cs` to `MapPage.cs`; `MapPicker.cs` keeps the Eto window.
+  The User-Agents (`geobim-rhino/…`, `geoBIM.app-Rhino/…`) and the IFC header are unchanged. No change for users.
+
 ## [0.3.1] — 2026-11-21
 
 ### Fixed

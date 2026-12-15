@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Checks src/GeoBim.Core/IonOAuth.cs without Cesium ion: PKCE, the sign-in URL, the loopback redirect
+       (a fake browser), the token answer. Run: dotnet run, with the project folder tests/oauth_check -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+  <Import Project="..\..\src\GeoBim.Core\GeoBim.Core.props" />
+</Project>

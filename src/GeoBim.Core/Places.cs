@@ -13,7 +13,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace GeoBimRhino
+namespace GeoBim.Core
 {
     /// <summary>A search hit: what it is, where it comes from, where it lies</summary>
     public class Place
