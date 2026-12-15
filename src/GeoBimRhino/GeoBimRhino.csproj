@@ -32,6 +32,11 @@
     <None Include="GeoBimRhino.rui" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The dialogs' header icons (tools/make_icons.py), read by UI/Theme.cs -->
+    <EmbeddedResource Include="Resources\icons\*.png" LogicalName="GeoBimRhino.icons.%(Filename)%(Extension)" />
+  </ItemGroup>
+
   <!-- Code shared with geoBIM.app for Revit (no Rhino types), compiled into the .rhp; also the geoid grids -->
   <Import Project="..\GeoBim.Core\GeoBim.Core.props" />
 

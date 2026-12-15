@@ -14,7 +14,11 @@ position was wrong.
 You do **not** need it when the model is drawn in real map coordinates (LV95, UTM, …). The plugin knows that
 position already and uses it for every format.
 
+`GeoBIMLocation` opens a dialog (as in geoBIM.app for Revit, see [The dialog](#the-dialog)); `-GeoBIMLocation`
+asks the same on the command line, for scripts and for those who prefer typing (see [The prompts](#the-prompts)).
+
 - [Quick start](#quick-start)
+- [The dialog](#the-dialog)
 - [The prompts](#the-prompts)
 - [Position formats](#position-formats)
 - [Coordinate system](#coordinate-system)
@@ -32,21 +36,23 @@ position already and uses it for every format.
 ## Quick start
 
 **A survey point is known.** The plan gives a building corner at LV95 E 2 683 110.25, N 1 247 930.10, 408.50 m.
+In the dialog: *Pick a point in the model…*, click the corner, type `2683110.25, 1247930.10` as position and `408.5`
+as height, *Set location*. On the command line:
 
 ```
-Command: GeoBIMLocation
+Command: -GeoBIMLocation
 Point whose position you know (Enter = model origin 0,0,0) ( Map  Show  Clear ):   ← click the corner
 Its position: …: 2683110.25, 1247930.10, 408.5
 Map north in the model, degrees clockwise from +Y <0>:                              ← Enter: +Y is north
 ```
 
-**Only the place is known.** Enter takes the model origin; then type a place or an address (`Valens`,
-`Marienplatz München`) and pick the hit, or choose `Map` and click the spot. If the model origin is at ground level,
-Enter takes the terrain height (swisstopo in Switzerland; after a map click also elsewhere, from Mapterhorn);
-otherwise type the height.
+**Only the place is known.** Keep the model origin, press *Map…*, search the place or address (`Valens`,
+`Marienplatz München`) and click the spot; the height becomes the terrain there (swisstopo in Switzerland, Mapterhorn
+elsewhere) if the model origin is at ground level, otherwise type it. On the command line (`-GeoBIMLocation`) a place
+or address can also be typed at the position prompt, and the hits are listed there.
 
 **Latitude and longitude from Google Maps.** Right-click the spot in Google Maps, click the coordinates to copy
-them, and paste them at the position prompt (`46.98695, 9.47632`). The plugin converts them to LV95 or UTM.
+them, and paste them as the position (`46.98695, 9.47632`). The plugin converts them to LV95 or UTM.
 
 **Taminabrücke** (model drawn as x = E − 2 755 000, y = N − 1 206 000, z = height above sea level):
 
@@ -56,7 +62,28 @@ _-GeoBIMLocation _Enter 2755000,1206000,0,0
 
 Afterwards, right-click **Location** to check the model's outline on the map.
 
+## The dialog
+
+- **Which point of the model**: the model origin 0,0,0, or *Pick a point in the model…* (the dialog closes, you
+  click the point with object snaps, and it opens again with what you typed). The picked point is kept while the
+  command runs.
+- **Position**: map coordinates or latitude, longitude (see [Position formats](#position-formats)); if the document
+  already has a map origin, the point's current map coordinates. A place or an address: press **Map…** and search it
+  there (see [The map window](#the-map-window)); the clicked spot becomes the position and its terrain the height.
+- **Height above sea level** and **Map north** as in [Height](#height) and [Map north](#map-north); *Draw it in the
+  model…* picks a line pointing to map north (the command line's `TwoPoints`).
+- **Coordinate system (EPSG)**: empty is automatic, see [Coordinate system](#coordinate-system).
+- The box below shows what will be set: the coordinate system, the point and the model origin in map coordinates,
+  Rhino's Location, and a warning when the point moves more than 1 km. *Set location* is enabled once it is complete.
+- Footer: **Show on map** (the current position with the model's outline) and **Remove the map origin** (asks first;
+  Rhino's Location stays).
+
+After *Set location* a window shows what was stored: the point, the model origin (map origin) and Rhino's Location
+with the meridian convergence, and *Show on map*.
+
 ## The prompts
+
+These are `-GeoBIMLocation`'s (and the scripts'):
 
 | # | Prompt | Default (Enter) | Options |
 |---|---|---|---|
@@ -129,7 +156,8 @@ for GLB and Cesium ion.
 The map origin stores `H0 = H − z` (z of the picked point, in metres), so a model with z = 0 at ground floor gets
 `H0` = ground height, and a model whose z values are already heights above sea level gets `H0 = 0`.
 
-Default at the height prompt:
+Default at the height prompt (the dialog fills the height field the same way, except that it never searches
+addresses itself):
 
 1. the lowest visible object lies more than 100 m above 0 → the point's z (the model's z values are taken as heights
    above sea level, as in the Taminabrücke);
@@ -222,10 +250,13 @@ If one service does not answer, the other's hits are shown with a note.
 - **Search box** (top left, Enter or *Search*): places and addresses, swisstopo in Switzerland and OpenStreetMap
   elsewhere (see [Search](#search)). The plugin runs the search, not the page. A hit moves the map there, on
   swisstopo's map in Switzerland and on TopPlusOpen elsewhere. When picking, the hit also sets the marker.
+- **Frame**: the map fills the window; below it a bar in the dialogs' look shows what was picked (position and
+  terrain height) next to **OK** and **Cancel**.
 - **Pick**: click the point. The marker moves there, and the model's outline (its bounding box) follows it, turned by
   the current map north. The window then reads the terrain height there from Mapterhorn (open terrain models,
   the same as geoBIM.app's viewer; heights above sea level) and shows it next to the position. The command offers it
-  as `Terrain`. **OK** takes the position, **Cancel** ends the command.
+  as `Terrain` (the dialog puts it into the height field). **OK** takes the position; **Cancel** ends the command
+(the dialog stays open).
 - **Show**: the marker at the model origin (for models in map coordinates: the model centre) and the outline of the
   visible objects at their place. Close with **Close**.
 

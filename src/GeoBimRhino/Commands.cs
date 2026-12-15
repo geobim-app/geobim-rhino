@@ -33,9 +33,13 @@ namespace GeoBimRhino
                                              ObjectType.Mesh | ObjectType.Surface | ObjectType.InstanceReference;
 
         /// <summary>Selected objects, or all visible ones on Enter</summary>
-        public static Result SelectObjects(RhinoDoc doc, out List<RhinoObject> objects)
+        public static Result SelectObjects(RhinoDoc doc, out List<RhinoObject> objects) => SelectObjects(doc, out objects, out _);
+
+        /// <summary>Selected objects, or all visible ones on Enter (<paramref name="all"/>)</summary>
+        public static Result SelectObjects(RhinoDoc doc, out List<RhinoObject> objects, out bool all)
         {
             objects = new List<RhinoObject>();
+            all = false;
             var go = new GetObject();
             go.SetCommandPrompt("Select objects for geoBIM.app (Enter = all visible objects)");
             go.GeometryFilter = Exportable;
@@ -46,6 +50,7 @@ namespace GeoBimRhino
             var r = go.GetMultiple(1, 0);
             if (r == GetResult.Nothing)
             {
+                all = true;
                 var settings = new ObjectEnumeratorSettings
                 {
                     VisibleFilter = true, HiddenObjects = false, LockedObjects = true, NormalObjects = true,
@@ -198,6 +203,47 @@ namespace GeoBimRhino
             return res;
         }
 
+        /// <summary>The bounding box of the objects (model units)</summary>
+        public static BoundingBox Box(List<RhinoObject> objects)
+        {
+            var box = BoundingBox.Empty;
+            foreach (var o in objects) box.Union(o.Geometry.GetBoundingBox(true));
+            return box;
+        }
+
+        /// <summary>"the 12 selected objects" / "all 340 visible objects"</summary>
+        public static string Scope(List<RhinoObject> objects, bool all) =>
+            all ? $"all {objects.Count} visible object{(objects.Count == 1 ? "" : "s")}"
+                : $"the {objects.Count} selected object{(objects.Count == 1 ? "" : "s")}";
+
+        /// <summary>
+        /// Writes keys into the document (null: remove) when the upload window reports back; it may have been closed
+        /// meanwhile. Eto calls this on Rhino's UI thread.
+        /// </summary>
+        public static UI.UploadProgressWindow.Remember Remember(uint docSerial) => values =>
+        {
+            var d = RhinoDoc.FromRuntimeSerialNumber(docSerial);
+            if (d == null) return "the document was closed";
+            foreach (var kv in values)
+            {
+                if (kv.Value == null) d.Strings.Delete("geobim", kv.Key);
+                else d.Strings.SetString("geobim", kv.Key, kv.Value);
+            }
+            return null;
+        };
+
+        public static string Size(string path)
+        {
+            double mb = new FileInfo(path).Length / 1048576.0;
+            return mb >= 0.1 ? mb.ToString("0.0", CultureInfo.InvariantCulture) + " MB" : (mb * 1024).ToString("0", CultureInfo.InvariantCulture) + " kB";
+        }
+
+        /// <summary>A modal dialog over Rhino in the current light/dark mode</summary>
+        public static T Show<T>(Eto.Forms.Dialog<T> dlg) => dlg.ShowModal(Rhino.UI.RhinoEtoApp.MainWindow);
+
+        /// <summary>Sets the dialogs' light or dark mode from Rhino's</summary>
+        public static void Theme() => UI.Theme.Dark = Rhino.Runtime.HostUtils.RunningInDarkMode;
+
         public const string DocGeoidKey = "geoidN";
         public const string DocIonAssetKey = "ionasset";
 
@@ -218,6 +264,7 @@ namespace GeoBimRhino
         protected override Result RunCommand(RhinoDoc doc, RunMode mode)
         {
             var p = GeoBimPlugin.Instance;
+            if (mode == RunMode.Interactive) return Dialog(doc, p);
             while (true)
             {
                 var go = new GetOption();
@@ -335,7 +382,23 @@ namespace GeoBimRhino
             }
         }
 
-        static bool LooksLikeIonToken(string t) => t.StartsWith("eyJ") && t.Length >= 40 && t.Count(ch => ch == '.') == 2;
+        static bool LooksLikeIonToken(string t) => UI.SettingsDialog.LooksLikeIonToken(t);
+
+        /// <summary>The settings dialog (as in geoBIM.app for Revit); -GeoBIMSettings keeps the command line for scripts</summary>
+        static Result Dialog(RhinoDoc doc, GeoBimPlugin p)
+        {
+            Shared.Theme();
+            var dlg = new UI.SettingsDialog(p);
+            if (!Shared.Show(dlg)) return Result.Cancel;
+            if (dlg.EpsgChanged && doc != null && doc.Strings.GetValue("geobim", Shared.DocEpsgKey) != null)
+            {
+                // a new setting replaces the coordinate system chosen for this document
+                doc.Strings.Delete("geobim", Shared.DocEpsgKey);
+                RhinoApp.WriteLine("geoBIM.app: the coordinate system chosen for this document was reset.");
+            }
+            RhinoApp.WriteLine($"geoBIM.app: settings saved — server {p.Server}, token {GeoBimPlugin.MaskedToken(p.Token)}, EPSG {p.Epsg} (default UTM {p.DefaultUtmEpsg}).");
+            return Result.Success;
+        }
 
         /// <summary>
         /// A token: in a small dialog with a hidden field when interactive (Rhino's command line
@@ -371,19 +434,29 @@ namespace GeoBimRhino
 
         static void IonTest(GeoBimPlugin p)
         {
-            if (string.IsNullOrEmpty(p.IonToken)) { RhinoApp.WriteLine("Cesium ion: no token yet — choose IonToken first."); return; }
             try
             {
-                var client = new IonClient(p.IonToken);
+                var token = Task.Run(() => p.IonUploadToken(CancellationToken.None)).GetAwaiter().GetResult();
+                if (string.IsNullOrEmpty(token))
+                {
+                    RhinoApp.WriteLine(p.Ion.CanSignIn ? "Cesium ion: not signed in yet — sign in with GeoBIMSettings → Cesium ion → Sign in…."
+                                                       : "Cesium ion: no token yet — choose IonToken first.");
+                    return;
+                }
+                bool signedIn = p.Ion.HasAccess;
+                var client = new IonClient(token);
                 Task.Run(() => client.CountAssets()).GetAwaiter().GetResult();
                 bool? write = Task.Run(() => client.CanWrite()).GetAwaiter().GetResult();
+                string who = signedIn ? "signed in" : "token " + GeoBimPlugin.MaskedToken(token);
                 if (write == true)
-                    RhinoApp.WriteLine("Cesium ion: connected (token {0}), assets can be created — GeoBIMUploadIon is ready.", GeoBimPlugin.MaskedToken(p.IonToken));
+                    RhinoApp.WriteLine("Cesium ion: connected ({0}), assets can be created — GeoBIMUploadIon is ready.", who);
                 else if (write == false)
-                    RhinoApp.WriteLine("Cesium ion: the token can read but not create assets — it lacks the assets:write scope. " +
-                                       "Create a token with assets:list, assets:read and assets:write at ion.cesium.com → Access Tokens.");
+                    RhinoApp.WriteLine(signedIn
+                        ? "Cesium ion: it can read but not create assets — sign in again and allow access."
+                        : "Cesium ion: the token can read but not create assets — it lacks the assets:write scope. " +
+                          "Create a token with assets:list, assets:read and assets:write at ion.cesium.com → Access Tokens.");
                 else
-                    RhinoApp.WriteLine("Cesium ion: connected (token {0}); whether it may create assets is unclear — it needs the assets:write scope.", GeoBimPlugin.MaskedToken(p.IonToken));
+                    RhinoApp.WriteLine("Cesium ion: connected ({0}); whether it may create assets is unclear — it needs the assets:write scope.", who);
             }
             catch (Exception ex)
             {
@@ -426,6 +499,7 @@ namespace GeoBimRhino
 
         protected override Result RunCommand(RhinoDoc doc, RunMode mode)
         {
+            if (mode == RunMode.Interactive) return Interactive(doc);
             double scale = RhinoMath.UnitScale(doc.ModelUnitSystem, UnitSystem.Meters);
             var current = MapOrigin.FromDoc(doc);
             RhinoApp.WriteLine(GeoLocation.Describe(doc));
@@ -453,7 +527,7 @@ namespace GeoBimRhino
             if (r == GetResult.Option)
             {
                 int i = gp.OptionIndex();
-                if (i == oShow) return ShowMap(doc);
+                if (i == oShow) return ShowMap(doc, null);
                 if (i == oClear)
                 {
                     MapOrigin.Clear(doc);
@@ -660,6 +734,134 @@ namespace GeoBimRhino
             return Result.Success;
         }
 
+        /// <summary>
+        /// As in geoBIM.app for Revit: the dialog (UI/LocationDialog.cs) with the point, its position, height and map
+        /// north; it closes to pick in the model and opens again with what was typed. Then the map origin and Rhino's
+        /// Location are written together and a window shows what was set.
+        /// </summary>
+        static Result Interactive(RhinoDoc doc)
+        {
+            Shared.Theme();
+            double scale = RhinoMath.UnitScale(doc.ModelUnitSystem, UnitSystem.Meters);
+            UI.LocationDialog.Kept keep = null;
+            Point3d? picked = null;
+            string selected = null;
+            while (true)
+            {
+                var current = MapOrigin.FromDoc(doc);
+                var points = new List<UI.LocationDialog.ModelPoint>
+                {
+                    new UI.LocationDialog.ModelPoint { Key = "origin", Title = "Model origin", Description = "Rhino's 0, 0, 0.", Glyph = UI.Theme.GlyphCube },
+                };
+                if (picked is Point3d pp)
+                    points.Add(new UI.LocationDialog.ModelPoint
+                    {
+                        Key = "picked", Title = "Picked point", Glyph = UI.Theme.GlyphMap,
+                        X = pp.X * scale, Y = pp.Y * scale, Z = pp.Z * scale,
+                        Description = string.Join(", ", new[] { pp.X, pp.Y, pp.Z }.Select(v => F(v * scale, "0.##"))) + " m from the model origin.",
+                    });
+
+                var fp = GeoLocation.Footprint(doc);
+                string note = GeoLocation.MismatchNote(doc)?.Replace("GeoBIMLocation sets both to the same place.", "Set location puts both in the same place.");
+                var kind = UI.Theme.Kind.Warning;
+                bool modelHeights = false;
+                if (fp != null)
+                {
+                    var c = (fp[0] + fp[2]) / 2;
+                    modelHeights = fp[0].Z * scale > 100;
+                    if (note == null && CrsDetect.LooksLikeMap(c.X * scale, c.Y * scale))
+                    {
+                        note = "The visible objects already lie in map coordinates: their position is known, and GLB and Cesium ion use it. " +
+                               "Location is for models in local coordinates (Show on map displays the position).";
+                        kind = UI.Theme.Kind.Info;
+                    }
+                }
+                var anchor = doc.EarthAnchorPoint;
+                bool hasLocation = anchor != null && anchor.EarthLocationIsSet();
+                int? docEpsg = int.TryParse(doc.Strings.GetValue("geobim", Shared.DocEpsgKey) ?? "", out int de) ? de : (int?)null;
+                string now = GeoLocation.Describe(doc);
+                const string prefix = "geoBIM.app: ";
+                if (now.StartsWith(prefix)) now = now.Substring(prefix.Length);
+                var p = GeoBimPlugin.Instance;
+                var dlg = new UI.LocationDialog(new UI.LocationDialog.State
+                {
+                    Points = points,
+                    Selected = selected,
+                    Description = now,
+                    Note = note,
+                    NoteKind = kind,
+                    Current = current != null ? new UI.LocationDialog.Origin { E = current.E, N = current.N, H = current.H, RotationDeg = current.RotationDeg } : null,
+                    Epsg = current != null ? GeoLocation.KnownEpsg(doc, current.E, current.N) ?? docEpsg : docEpsg,
+                    ModelHeights = modelHeights,
+                    LocationLat = hasLocation ? anchor.EarthBasepointLatitude : (double?)null,
+                    LocationLon = hasLocation ? anchor.EarthBasepointLongitude : (double?)null,
+                    Footprint = fp?.Select(q => (q.X * scale, q.Y * scale)).ToList(),
+                    EpsgSetting = p.Epsg,
+                    DefaultUtm = p.DefaultUtmEpsg,
+                    Map = (owner, o) => MapPicker.Show(o, owner),
+                    Show = GeoLocation.ModelToLatLon(doc, Point3d.Origin, out _, out _) || hasLocation ? owner => ShowMap(doc, owner) : (Action<Eto.Forms.Window>)null,
+                    CanClear = current != null,
+                    Restore = keep,
+                });
+                bool ok = Shared.Show(dlg);
+                selected = dlg.ChosenPoint.Key;
+                switch (dlg.Requested)
+                {
+                    case UI.LocationDialog.Request.PickPoint:
+                    {
+                        keep = dlg.Keep();
+                        var gp = new GetPoint();
+                        gp.SetCommandPrompt("Point of the model whose position you know");
+                        if (gp.Get() == GetResult.Point) { picked = gp.Point(); selected = "picked"; }
+                        continue;
+                    }
+                    case UI.LocationDialog.Request.NorthFromPoints:
+                    {
+                        keep = dlg.Keep();
+                        var a = new GetPoint();
+                        a.SetCommandPrompt("Start of a line pointing to map north");
+                        if (a.Get() != GetResult.Point) continue;
+                        var b = new GetPoint();
+                        b.SetCommandPrompt("Point towards map north");
+                        b.SetBasePoint(a.Point(), true);
+                        b.DrawLineFromPoint(a.Point(), true);
+                        if (b.Get() != GetResult.Point) continue;
+                        var d = b.Point() - a.Point();
+                        if (Math.Abs(d.X) > 1e-12 || Math.Abs(d.Y) > 1e-12) keep.North = F(Math.Atan2(d.X, d.Y) * 180 / Math.PI, "0.######");
+                        continue;
+                    }
+                    case UI.LocationDialog.Request.Clear:
+                        if (Shared.Show(new UI.AskDialog("origin", "Location", UI.Theme.Kind.Warning,
+                                "Remove the map origin? The IFC export then no longer places the model by it. Rhino's Location stays as it is " +
+                                "(change it with EarthAnchorPoint).", "Remove")))
+                        {
+                            MapOrigin.Clear(doc);
+                            RhinoApp.WriteLine("geoBIM.app: map origin removed. Rhino's Location stays as it is (change it with EarthAnchorPoint).");
+                            return Result.Success;
+                        }
+                        keep = dlg.Keep();
+                        continue;
+                }
+                if (!ok || dlg.Outcome == null) return Result.Cancel;
+
+                var plan = dlg.Outcome;
+                var mo = new MapOrigin { E = plan.Origin.E, N = plan.Origin.N, H = plan.Origin.H, RotationDeg = plan.Origin.RotationDeg };
+                bool located = GeoLocation.Apply(doc, mo, plan.Epsg);
+                RhinoApp.WriteLine("geoBIM.app: model origin at {0} {1}{2}.", GeoProj.Name(plan.Epsg), mo.Describe(), mo.RotationDeg != 0 ? "" : ", map north = +Y");
+                if (located)
+                {
+                    var ap = doc.EarthAnchorPoint;
+                    RhinoApp.WriteLine(string.Format("geoBIM.app: Rhino's Location set to the same place ({0}° N, {1}° E, {2} m; true north {3}° from map north).",
+                        F(ap.EarthBasepointLatitude, "0.000000"), F(ap.EarthBasepointLongitude, "0.000000"), F(ap.EarthBasepointElevation, "0.##"),
+                        F(GeoProj.Convergence(plan.Epsg, ap.EarthBasepointLatitude, ap.EarthBasepointLongitude), "0.###")));
+                }
+                else
+                    RhinoApp.WriteLine("geoBIM.app: EPSG:{0} cannot be converted to latitude/longitude by the plugin (it does LV95 and UTM), so Rhino's Location is unchanged.", plan.Epsg);
+                Shared.Show(new UI.LocationDoneDialog(dlg.ChosenPoint.Title, plan, owner => ShowMap(doc, owner)));
+                return Result.Success;
+            }
+        }
+
         static int? FixedEpsg()
         {
             var setting = (GeoBimPlugin.Instance.Epsg ?? "auto").Replace("EPSG:", "").Trim();
@@ -718,7 +920,7 @@ namespace GeoBimRhino
             return MapPicker.Show(o);
         }
 
-        static Result ShowMap(RhinoDoc doc)
+        static Result ShowMap(RhinoDoc doc, Eto.Forms.Window owner)
         {
             var fp = GeoLocation.Footprint(doc);
             var o = new MapPage.Options { Title = "geoBIM.app — position of " + Shared.DocName(doc), Pick = false };
@@ -742,7 +944,7 @@ namespace GeoBimRhino
             o.Lon = lon;
             o.Swiss = GeoProj.DefaultEpsg(lat, lon) == 2056;
             RhinoApp.WriteLine("geoBIM.app: {0} at {1}° N, {2}° E.", marker == Point3d.Origin ? "model origin" : "model centre", F(lat, "0.000000"), F(lon, "0.000000"));
-            MapPicker.Show(o);
+            MapPicker.Show(o, owner);
             return Result.Success;
         }
     }
@@ -832,6 +1034,7 @@ namespace GeoBimRhino
         protected override Result RunCommand(RhinoDoc doc, RunMode mode)
         {
             var p = GeoBimPlugin.Instance;
+            if (mode == RunMode.Interactive) return Interactive(doc, p);
             if (string.IsNullOrEmpty(p.Token))
             {
                 RhinoApp.WriteLine("geoBIM.app: no plugin token yet. In geoBIM.app open Account → Rhino plugin → Create, then run GeoBIMSettings → Token.");
@@ -912,6 +1115,99 @@ namespace GeoBimRhino
         }
 
         static string Safe(string s) => Shared.Safe(s);
+
+        /// <summary>
+        /// As in geoBIM.app for Revit: the objects, then the question (UI/UploadDialog.cs), the export, and the upload in
+        /// a window beside Rhino (UI/UploadProgressWindow.cs) that remembers the model in the document
+        /// </summary>
+        static Result Interactive(RhinoDoc doc, GeoBimPlugin p)
+        {
+            const string title = "Upload to geoBIM.app";
+            Shared.Theme();
+            string server = p.Server, token = p.Token;
+            if (string.IsNullOrEmpty(token))
+            {
+                var ask = new UI.AskDialog("geobim", title, UI.Theme.Kind.Warning,
+                    $"There is no plugin token for {server} yet. In geoBIM.app open Account → Rhino plugin → Create, then paste the token in Settings.",
+                    "Settings…", "Close");
+                if (Shared.Show(ask)) RhinoApp.RunScript("_GeoBIMSettings", false);
+                return Result.Cancel;
+            }
+            if (Interlocked.CompareExchange(ref _busy, 1, 0) != 0)
+            {
+                Shared.Show(new UI.AskDialog("geobim", title, UI.Theme.Kind.Info, "An upload is still being sent: wait until it is through.", "OK", null));
+                return Result.Cancel;
+            }
+            bool started = false;
+            try
+            {
+                var r = Shared.SelectObjects(doc, out var objects, out bool all);
+                if (r != Result.Success) return r;
+                var box = Shared.Box(objects);
+                string ifcSlug = doc.Strings.GetValue("geobim", Shared.SlugKey(server));
+                string glbSlug = doc.Strings.GetValue("geobim", Shared.GlbSlugKey(server));
+                var dlg = new UI.UploadDialog(new UI.UploadDialog.State
+                {
+                    Server = server,
+                    Name = Shared.DocName(doc),
+                    Glb = doc.Strings.GetValue("geobim", Shared.DocFormatKey) == "glb",
+                    IfcSlug = string.IsNullOrEmpty(ifcSlug) ? null : ifcSlug,
+                    GlbSlug = string.IsNullOrEmpty(glbSlug) ? null : glbSlug,
+                    Scope = Shared.Scope(objects, all),
+                    Position = GeoLocation.Position(doc, box),
+                    GeoProblemIfc = GeoLocation.Problem(doc, box, false),
+                    GeoProblemGlb = GeoLocation.Problem(doc, box, true),
+                    PositionNote = GeoLocation.MismatchNote(doc),
+                });
+                if (!Shared.Show(dlg)) return Result.Cancel;
+
+                bool glb = dlg.Glb;
+                doc.Strings.SetString("geobim", Shared.DocFormatKey, glb ? "glb" : "ifc");
+                var dir = Path.Combine(Path.GetTempPath(), "geobim-rhino");
+                Directory.CreateDirectory(dir);
+                var path = Path.Combine(dir, Safe(dlg.ModelName) + (glb ? ".glb" : ".ifc"));
+                ExportResult res;
+                try { res = Shared.Export(doc, objects, dlg.ModelName, path, RunMode.Interactive, glb); }
+                catch (Exception ex)
+                {
+                    Shared.Show(new UI.AskDialog("geobim", title, UI.Theme.Kind.Error, "The export failed: " + ex.Message, "Close", null));
+                    return Result.Failure;
+                }
+                if (res.Cancelled) return Result.Cancel;
+                if (res.Elements == 0)
+                {
+                    Shared.Show(new UI.AskDialog("geobim", title, UI.Theme.Kind.Warning, "There is no geometry to upload: surfaces, polysurfaces, SubD, meshes or blocks.", "Close", null));
+                    return Result.Nothing;
+                }
+                var sizeWarning = Shared.SizeWarning(doc, res);
+                if (sizeWarning != null && !Shared.Show(new UI.AskDialog("geobim", title, UI.Theme.Kind.Warning,
+                        sizeWarning.Replace("geoBIM.app: the selection", "The selection"), "Upload anyway")))
+                    return Result.Cancel;
+
+                string kind = glb ? "GLB" : "IFC";
+                string summary = $"{kind}, {Shared.Size(path)}, {res.Elements} elements, {res.Triangles:N0} triangles, as “{dlg.ModelName}”";
+                string details = "Georeference: " + res.GeoRefInfo + (res.PlacementNote != null ? "\nPlaced by Rhino's Location: " + res.PlacementNote + "." : "");
+                var job = new UI.GeoBimUploadWindow.Job
+                {
+                    Server = server, Token = token, Path = path, Name = dlg.ModelName, Replace = dlg.Replace,
+                    Format = glb ? "glb" : "ifc",
+                    SlugKey = glb ? Shared.GlbSlugKey(server) : Shared.SlugKey(server),
+                    Placement = glb ? Shared.GlbPlacement(res.Model) : null,
+                    Remember = Shared.Remember(doc.RuntimeSerialNumber),
+                };
+                var win = new UI.GeoBimUploadWindow(job, summary, details, GeoLocation.MismatchNote(doc), () => Interlocked.Exchange(ref _busy, 0))
+                {
+                    Owner = Rhino.UI.RhinoEtoApp.MainWindow,
+                };
+                win.Show();
+                started = true;   // the window ends the busy state when the sending is over
+                return Result.Success;
+            }
+            finally
+            {
+                if (!started) Interlocked.Exchange(ref _busy, 0);
+            }
+        }
 
         static async Task Run(GeoBimClient client, string path, string name, string replace, string key, uint docSerial, GeoBimClient.Placement placement)
         {
@@ -1028,6 +1324,7 @@ namespace GeoBimRhino
         protected override Result RunCommand(RhinoDoc doc, RunMode mode)
         {
             var p = GeoBimPlugin.Instance;
+            if (mode == RunMode.Interactive) return Interactive(doc, p);
             if (MapOrigin.FromDoc(doc) == null && !doc.EarthAnchorPoint.EarthLocationIsSet() && !InMapCoordinates(doc))
             {
                 RhinoApp.WriteLine("Cesium ion: this model has no position yet — set it with GeoBIMLocation.");
@@ -1112,9 +1409,11 @@ namespace GeoBimRhino
                         path, res.IonLon, res.IonLat, height));
                     return Result.Success;
                 }
-                if (string.IsNullOrEmpty(p.IonToken))
+                if (!p.Ion.HasAccess && string.IsNullOrEmpty(p.IonToken))
                 {
-                    RhinoApp.WriteLine("Cesium ion: no access token yet. Create one at ion.cesium.com → Access Tokens (scopes assets:list, assets:read, assets:write), then run GeoBIMSettings → IonToken.");
+                    RhinoApp.WriteLine(p.Ion.CanSignIn
+                        ? "Cesium ion: not signed in yet. Sign in with GeoBIMSettings → Cesium ion → Sign in…, then upload again."
+                        : "Cesium ion: no access token yet. Create one at ion.cesium.com → Access Tokens (scopes assets:list, assets:read, assets:write), then enter it in GeoBIMSettings.");
                     return Result.Cancel;
                 }
                 string description = string.Format(CultureInfo.InvariantCulture,
@@ -1123,13 +1422,12 @@ namespace GeoBimRhino
                     Shared.DocName(doc), GeoBimPlugin.PluginVersion, res.IonLat, res.IonLon, res.IonElevation, geoidN, height, geoidSource);
 
                 uint docSerial = doc.RuntimeSerialNumber;
-                var client = new IonClient(p.IonToken);
                 RhinoApp.WriteLine(string.Format(CultureInfo.InvariantCulture,
                     "Cesium ion: uploading IFC {0:N1} MB as \"{1}\" — origin lon {2:0.0000000}, lat {3:0.0000000}, {4:0.###} m ellipsoidal…",
                     new FileInfo(path).Length / 1048576.0, name, res.IonLon, res.IonLat, height));
                 Rhino.UI.StatusBar.ShowProgressMeter(docSerial, 0, 100, "Cesium ion upload", true, true);
                 started = true;
-                Task.Run(() => Run(client, path, name, description, res.IonLon, res.IonLat, height, docSerial));
+                Task.Run(() => Run(() => p.IonUploadToken(CancellationToken.None), path, name, description, res.IonLon, res.IonLat, height, docSerial));
                 return Result.Success;
             }
             finally
@@ -1138,7 +1436,110 @@ namespace GeoBimRhino
             }
         }
 
-        static async Task Run(IonClient client, string path, string name, string description, double lon, double lat, double height, uint docSerial)
+        /// <summary>
+        /// As in geoBIM.app for Revit: the objects, then the question (UI/IonDialog.cs: account, asset name, geoid N),
+        /// the export, and the upload in a window beside Rhino (UI/UploadProgressWindow.cs)
+        /// </summary>
+        static Result Interactive(RhinoDoc doc, GeoBimPlugin p)
+        {
+            const string title = "Upload to Cesium ion";
+            Shared.Theme();
+            if (Interlocked.CompareExchange(ref _busy, 1, 0) != 0)
+            {
+                Shared.Show(new UI.AskDialog("ion", title, UI.Theme.Kind.Info, "An upload is still being sent: wait until it is through.", "OK", null));
+                return Result.Cancel;
+            }
+            bool started = false;
+            try
+            {
+                var r = Shared.SelectObjects(doc, out var objects, out bool all);
+                if (r != Result.Success) return r;
+                var box = Shared.Box(objects);
+                double scale = RhinoMath.UnitScale(doc.ModelUnitSystem, UnitSystem.Meters);
+                string note = null;
+                var anchor = box.IsValid ? GeoLocation.For(doc, MapOrigin.FromDoc(doc), box.Center.X * scale, box.Center.Y * scale, scale, out note) : null;
+                if (anchor == null)
+                {
+                    string why = note != null
+                        ? $"Cesium ion places the model by latitude and longitude, and {note}."
+                        : "This model has no position yet: no map origin, no map coordinates and no Rhino Location. Cesium ion needs it.";
+                    if (Shared.Show(new UI.AskDialog("ion", title, UI.Theme.Kind.Warning, why + " Set the position with Location first.", "Location…", "Close")))
+                        RhinoApp.RunScript("_GeoBIMLocation", false);
+                    return Result.Cancel;
+                }
+
+                var model = Geoid.At(anchor.Lat, anchor.Lon, anchor.Epsg);
+                string stored = doc.Strings.GetValue("geobim", Shared.DocGeoidKey);
+                double? documentN = double.TryParse(stored ?? "", NumberStyles.Float, CultureInfo.InvariantCulture, out double sv) && sv != 0 ? sv : (double?)null;
+                var dlg = new UI.IonDialog(new UI.IonDialog.State
+                {
+                    Name = Shared.DocName(doc),
+                    Scope = Shared.Scope(objects, all),
+                    Source = "the " + anchor.Source,
+                    Lat = anchor.Lat, Lon = anchor.Lon, Elevation = anchor.Elevation,
+                    ModelN = model?.N, ModelName = model?.Model, Coarse = model != null && model.Coarse,
+                    DocumentN = documentN,
+                    Ion = p.Ion.CanSignIn ? p.Ion : null,
+                    HasToken = !string.IsNullOrEmpty(p.IonToken),
+                });
+                if (!Shared.Show(dlg)) return Result.Cancel;
+
+                var dir = Path.Combine(Path.GetTempPath(), "geobim-rhino");
+                Directory.CreateDirectory(dir);
+                var path = Path.Combine(dir, Shared.Safe(dlg.AssetName) + "_ion.ifc");
+                ExportResult res;
+                try { res = Shared.ExportIon(doc, objects, dlg.AssetName, path); }
+                catch (Exception ex)
+                {
+                    Shared.Show(new UI.AskDialog("ion", title, UI.Theme.Kind.Error, "The export failed: " + ex.Message, "Close", null));
+                    return Result.Failure;
+                }
+                if (res.Elements == 0)
+                {
+                    Shared.Show(new UI.AskDialog("ion", title, UI.Theme.Kind.Warning, "There is no geometry to upload: surfaces, polysurfaces, SubD, meshes or blocks.", "Close", null));
+                    return Result.Nothing;
+                }
+                var sizeWarning = Shared.SizeWarning(doc, res);
+                if (sizeWarning != null && !Shared.Show(new UI.AskDialog("ion", title, UI.Theme.Kind.Warning,
+                        sizeWarning.Replace("geoBIM.app: the selection", "The selection"), "Upload anyway")))
+                    return Result.Cancel;
+
+                double geoidN = dlg.GeoidN;
+                string geoidSource = dlg.ManualN != null ? "set in this document" : model?.Model ?? "";
+                double height = res.IonElevation + geoidN;
+                string description = string.Format(CultureInfo.InvariantCulture,
+                    "Uploaded from Rhino ({0}) with geoBIM.app for Rhino {1}. Origin at {2:0.0000000}, {3:0.0000000}, " +
+                    "{4:0.###} m above sea level + geoid N {5:0.###} m ({7}) = {6:0.###} m ellipsoidal.",
+                    Shared.DocName(doc), GeoBimPlugin.PluginVersion, res.IonLat, res.IonLon, res.IonElevation, geoidN, height, geoidSource);
+                string summary = $"IFC, {Shared.Size(path)}, {res.Elements} elements, {res.Triangles:N0} triangles";
+                string details = string.Format(CultureInfo.InvariantCulture, "Georeference: {0}\n+ geoid N {1:0.###} m ({2}) = {3:0.###} m ellipsoidal",
+                    res.GeoRefInfo, geoidN, dlg.ManualN != null ? "typed" : geoidSource, height);
+                var job = new UI.IonUploadWindow.Job
+                {
+                    Path = path, Name = dlg.AssetName, Description = description,
+                    Lon = res.IonLon, Lat = res.IonLat, Height = height,
+                    Token = ct => p.IonUploadToken(ct),
+                    Remember = Shared.Remember(doc.RuntimeSerialNumber),
+                    Keep = new Dictionary<string, string>
+                    {
+                        [Shared.DocGeoidKey] = dlg.ManualN is double mn ? mn.ToString("0.###", CultureInfo.InvariantCulture) : null,
+                    },
+                };
+                var win = new UI.IonUploadWindow(job, summary, details, GeoLocation.MismatchNote(doc), () => Interlocked.Exchange(ref _busy, 0))
+                {
+                    Owner = Rhino.UI.RhinoEtoApp.MainWindow,
+                };
+                win.Show();
+                started = true;   // the window ends the busy state when the sending is over
+                return Result.Success;
+            }
+            finally
+            {
+                if (!started) Interlocked.Exchange(ref _busy, 0);
+            }
+        }
+
+        static async Task Run(Func<Task<string>> token, string path, string name, string description, double lon, double lat, double height, uint docSerial)
         {
             int lastPct = -1;
             var progress = new Progress<double>(f =>
@@ -1150,6 +1551,10 @@ namespace GeoBimRhino
             });
             try
             {
+                // the sign-in's token, refreshed here when it ran out (network: never on Rhino's UI thread)
+                var access = await token().ConfigureAwait(false);
+                if (string.IsNullOrEmpty(access)) throw new InvalidOperationException("not signed in to Cesium ion (GeoBIMSettings → Cesium ion → Sign in…)");
+                var client = new IonClient(access);
                 var asset = await client.CreateAsset(name, description, lon, lat, height).ConfigureAwait(false);
                 Shared.Ui(() =>
                 {

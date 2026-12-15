@@ -50,10 +50,13 @@ way round.
 
 1. In geoBIM.app (owner account): **Account & layout → Rhino plugin → Create** — copy the token
    (`gbp_…`, shown only once). A token can only upload and convert models; revoke it there.
-2. In Rhino: `GeoBIMSettings` → **Token** → paste → **Test**.
-   - **Live** = https://viewer.geobim.app (default), **Beta** = https://beta.geobim.app, **Server** = custom.
+2. In Rhino: **Settings** in the toolbar (`GeoBIMSettings`) → choose the server → paste the token into
+   **Plugin token** → **Test connection** → **Save**.
+   - **Live** = https://viewer.geobim.app (default), **Beta** = https://beta.geobim.app, **Other server** = custom.
    - A token works only on the site that created it. The plugin keeps one token per server, so switching between
-     **Live** and **Beta** needs no new input; choose the server first, then **Token**.
+     **Live** and **Beta** needs no new input. An empty token field keeps the stored token.
+   - Scripts use `-GeoBIMSettings` with the options `Server`, `Live`, `Beta`, `Token`, `EPSG`, `DefaultUTM`,
+     `Test`, `IonToken`, `IonTest`.
    - **EPSG**: `auto` (default) or a fixed code for models drawn in map coordinates.
    - **DefaultUTM**: EPSG used for UTM coordinates without zone prefix (default 25832).
 
@@ -61,40 +64,45 @@ way round.
 
 | Command | What it does |
 |---|---|
-| `GeoBIMUpload` | Select objects (Enter = all visible) → name → IFC → upload with progress → follows the conversion in the command line → opens the model in the browser. The document remembers the model: the next upload **replaces** it (same link); choose *Model = New* for a separate one. *Format = GLB* uploads a GLB instead (see below); the document remembers the format, IFC and GLB are separate models. A selection smaller than 25 cm or larger than 50 km (almost always wrong document units, e.g. a 5 m cube drawn as 5 in millimetres) gets a warning and the question whether to upload it anyway. |
+| `GeoBIMUpload` | Select objects (Enter = all visible) → a dialog: name, **IFC** or **GLB** (see below), replace the earlier model or a new one, and where the model lies → a window beside Rhino sends it with progress, follows the conversion and opens the model in the browser (Rhino stays usable; closing the window while sending cancels). The document remembers the model: the next upload **replaces** it (same link) unless you choose *New model*; it remembers the format too, IFC and GLB are separate models. A selection smaller than 25 cm or larger than 50 km (almost always wrong document units, e.g. a 5 m cube drawn as 5 in millimetres) gets a warning and the question whether to upload it anyway. `-GeoBIMUpload` asks on the command line instead (`Format`, `Model = New`), for scripts. |
 | `GeoBIMExportIfc` | Writes the IFC only (`-GeoBIMExportIfc` takes the file name on the command line, for scripts). |
 | `GeoBIMExportGlb` | Writes the GLB only (`-GeoBIMExportGlb` likewise) and prints the placement it would send. |
 | `GeoBIMOpen` | Opens the document's model (or the server) in the browser. |
-| `GeoBIMLocation` | Where the model lies, in one step (see *Where the model lies*): a point of the model and its position — map coordinates, latitude/longitude, a place or address, or a click on the map — then height and map north. Sets the map origin and Rhino's Location together. `Show` displays the model's outline on the map, `Clear` removes the map origin. Scripted: `-GeoBIMLocation _Enter 2755000,1206000,0,0`. |
-| `GeoBIMUploadIon` | Uploads the selection to **Cesium ion** as a new 3D Tiles asset (see below). |
-| `GeoBIMSettings` | Server, token, EPSG, connection test; `IonToken` / `IonTest` for Cesium ion. |
-| `GeoBIMToolbar` | Shows the geoBIM.app toolbar. Left / right click: **geoBIM.app** (upload / open in the browser), **Cesium ion** (upload / ion token), **Export** (IFC / GLB), **Location** (set the position / show it on the map), **Settings** (settings / test the connections). |
+| `GeoBIMLocation` | Where the model lies, in one step (see *Where the model lies*): a dialog with a point of the model and its position — map coordinates, latitude/longitude, or a click on the map (with place and address search) — its height and map north, and a preview of what will be set. Sets the map origin and Rhino's Location together, then shows what was stored. *Show on map* displays the model's outline, *Remove the map origin* clears it. `-GeoBIMLocation` asks on the command line (also a place or address there; options `Show`, `Clear`). Scripted: `-GeoBIMLocation _Enter 2755000,1206000,0,0`. |
+| `GeoBIMUploadIon` | Uploads the selection to **Cesium ion** as a new 3D Tiles asset (see below): a dialog asks the asset name and shows the account and the height ion gets; a window beside Rhino sends it and follows the tiling. |
+| `GeoBIMSettings` | Settings dialog: server, plugin token, Cesium ion, EPSG, connection tests. `-GeoBIMSettings` offers the same on the command line (`IonToken` / `IonTest` for Cesium ion). |
+| `GeoBIMToolbar` | Shows the geoBIM.app toolbar. Left / right click: **geoBIM.app** (upload / open in the browser), **Cesium ion** (upload / Cesium ion account in Settings), **Export** (IFC / GLB), **Location** (set the position / show it on the map), **Settings** (settings / test the connections). |
 
 ## Where the model lies (once per model)
 
-`GeoBIMLocation` (toolbar: **Location**) asks for:
+`GeoBIMLocation` (toolbar: **Location**) opens a dialog, as in geoBIM.app for Revit; `-GeoBIMLocation` asks the
+same on the command line. Both want:
 
-1. **A point of the model whose position you know.** Enter takes the model origin 0,0,0; otherwise click a survey
-   point or a building corner.
+1. **A point of the model whose position you know.** The model origin 0,0,0, or pick a survey point or a building
+   corner (*Pick a point in the model…*; on the command line click it, Enter = origin).
 2. **Its position**, in whatever form you have it:
    - map coordinates `2755000, 1206000` (LV95; also `2'755'000.00, 1'206'000.00` as map.geo.admin.ch copies them),
      UTM with or without zone prefix, Gauss-Krüger, …;
    - latitude, longitude `46.98695, 9.47632` (Google Maps: right-click → copy) or `46°59'13"N 9°28'35"E`;
    - a place or address (`Valens`, `Marienplatz München`): swisstopo's search in Switzerland, OpenStreetMap's
-     Nominatim elsewhere; pick from the list;
+     Nominatim elsewhere; in the dialog search it on the map, on the command line pick from the list;
    - **Map**: click the point on a map (swisstopo's map and aerial images in Switzerland, USGS aerial images in the
      USA, BKG TopPlusOpen elsewhere, search box); the model's outline follows the marker. Outside Switzerland,
      Germany, Austria and the USA the map is coarser: type latitude, longitude there for a precise position.
-3. **The height** of that point above sea level. After a search or a map click Enter puts the point on the terrain
+3. **The height** of that point above sea level. After a search or a map click the point goes on the terrain
    (swisstopo in Switzerland, Mapterhorn elsewhere); otherwise Enter keeps the current height while the point stays
-   within 1 km. `ModelHeights` keeps the model's z values as heights above sea level. Without a known height there
-   is no default.
-4. **Map north** in degrees clockwise from +Y (Enter: +Y is north); `TwoPoints` picks a line pointing north.
+   within 1 km. Models whose z values already are heights above sea level keep them (`ModelHeights`). Without a
+   known height there is no default.
+4. **Map north** in degrees clockwise from +Y (0: +Y is north); *Draw it in the model…* (`TwoPoints`) picks a line
+   pointing north.
+
+The dialog's preview shows the coordinate system, the point and the model origin in map coordinates and Rhino's
+Location before anything is written; afterwards a window shows what was stored.
 
 The plugin stores the map origin (the IFC gets `IfcMapConversion`) and sets Rhino's **Location** to the same place,
 with true north from the meridian convergence (about 1.5° in eastern Switzerland). IFC, GLB and Cesium ion then
 land in the same place; exports warn if the map origin and Rhino's Location were changed apart. Right-click the
-**Location** button (or `GeoBIMLocation` → `Show`) to see the model's outline on the map.
+**Location** button (or *Show on map* in the dialog) to see the model's outline on the map.
 
 The plugin converts between latitude/longitude and map coordinates itself for **LV95 and UTM** (ETRS89/WGS84,
 northern hemisphere), to well below a millimetre against pyproj. Other systems (Gauss-Krüger, LV03, Austria) still
@@ -129,21 +137,24 @@ properties: `GeoBIMUpload` → *Format = GLB* (needs a geoBIM.app with GLB uploa
 `GeoBIMUploadIon` sends the selection to your own [Cesium ion](https://ion.cesium.com) account, where
 ion's BIM/CAD tiler turns it into a 3D Tiles asset.
 
-- **Token**: ion.cesium.com → *Access Tokens* → *Create token* with the scopes `assets:list`,
-  `assets:read` and `assets:write`; then **right-click the Cesium ion button** in the toolbar (or
-  `GeoBIMSettings` → `IonToken`) and paste it into the dialog (hidden field) — the connection and
-  the write permission are tested right away. Without `assets:write` ion refuses uploads with a
-  misleading `404 ResourceNotFound`; the plugin says what is missing. A Cesium ion token pasted
-  into `Token` (the geoBIM.app plugin token) is recognised and stored as ion token.
+- **Account**: **right-click the Cesium ion button** in the toolbar (or **Settings**) → **Cesium ion → Sign in…**
+  (also in the upload dialog). Cesium ion opens in the browser; sign in there and allow "geoBIM.app (Rhino)"
+  access. The plugin keeps the sign-in and renews it; **Test connection** checks the connection and the write
+  permission, **Sign out** forgets it. An access token stored by an earlier version keeps working until you sign
+  in. Scripts can still set an access token (`-GeoBIMSettings` → `IonToken`; ion.cesium.com → *Access Tokens*,
+  scopes `assets:list`, `assets:read`, `assets:write`; without `assets:write` ion refuses uploads with a misleading
+  `404 ResourceNotFound`). A Cesium ion token in the plugin token field is recognised and refused.
 - **Placement** from the model's position (see *Where the model lies*), which is required: the IFC is
   written in east/north/up metres around the model centre (true north turned to +Y), and ion puts its
   origin at that point's longitude/latitude.
 - **Height**: ion works with heights above the ellipsoid, the model with heights above sea level. The
   plugin adds the geoid undulation N at the model itself, from the models the geobim-tiler uses:
   GCG2016 in Germany, EGM2008 elsewhere (embedded grids, within a few centimetres in Europe; outside
-  Europe EGM2008 every 1°, up to about 2 m off). The command prints N and the model. The option
-  `GeoidN` sets a document's own value (kept in the document); `GeoidN=0` goes back to the model.
-- **Every upload is a new asset** (ion has no replace); the command prints the asset id, follows
+  Europe EGM2008 every 1°, up to about 2 m off). The dialog shows N, the model and the resulting
+  ellipsoidal height; under *Geoid undulation N* you can type the document's own value (kept in the
+  document; an empty field goes back to the model). On the command line the option `GeoidN` does the
+  same (`GeoidN=0` = from the model).
+- **Every upload is a new asset** (ion has no replace); the upload window shows the asset id, follows
   the tiling and opens the asset page. Delete old assets in ion yourself.
 - Scripted: `_-GeoBIMUploadIon _Enter "Asset name"` (N from the geoid model), or with the document's own
   value `_-GeoBIMUploadIon _Enter GeoidN=48.7 "Asset name"`.

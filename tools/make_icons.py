@@ -5,6 +5,7 @@
 # grid. Every icon exists twice, for Rhino's light and dark mode:
 #   tools/icons/<icon>.svg, tools/icons/<icon>_dark.svg   (embedded in the .rui by make_rui.py)
 #   src/GeoBimRhino/Resources/toolbar-16/24/32.png        (bitmap fallback, light, order of BUTTONS)
+#   src/GeoBimRhino/Resources/icons/<icon>[_dark]-64.png  (the dialogs' header icons, shown at 32 px)
 # The geoBIM.app icon is the geoBIM logo (globe with four bars). No <text> and no
 # clip paths in the SVGs, so Rhino's own SVG renderer draws them as PyMuPDF does.
 # Needs PyMuPDF (fitz) and Pillow.
@@ -170,6 +171,12 @@ def main():
         path = os.path.join(PROJ, "Resources", "toolbar-%d.png" % size)
         strip.save(path)
         print("written", path, strip.size)
+    icons = os.path.join(PROJ, "Resources", "icons")
+    os.makedirs(icons, exist_ok=True)
+    for name, fn in ICONS.items():
+        for mode, suffix in (("light", ""), ("dark", "_dark")):
+            png(fn(PAL[mode]), 64).save(os.path.join(icons, name + suffix + "-64.png"))
+    print("written", len(ICONS) * 2, "dialog icons to", icons)
     if len(sys.argv) > 1:
         preview(sys.argv[1])
 

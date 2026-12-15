@@ -3,7 +3,8 @@
 #
 #   Rhino.exe /nosplash /runscript="_-RunPythonScript \"<repo>\tests\make_test_models.py\" _-Exit _No"
 #
-# Loads the built plugin (src/GeoBimRhino/bin/Release/net7.0/GeoBimRhino.rhp),
+# Loads the built plugin (src/GeoBimRhino/bin/Release/net7.0/GeoBimRhino.rhp; an installed package of the plugin
+# takes its place, and the log names the file that ran),
 # builds the same small model several times — in UTM map coordinates, with an
 # EarthAnchorPoint, without georeferencing, in LV95 map coordinates, and local
 # with a map origin (with and without rotation) — saves each as
@@ -269,8 +270,18 @@ def run_case(name, offset, anchor, map_origin=None):
 
 try:
     log("Rhino " + str(Rhino.RhinoApp.Version))
-    res, pid = Rhino.PlugIns.PlugIn.LoadPlugIn(RHP)
-    log("LoadPlugIn: %s %s" % (res, pid))
+    # which build runs: an installed package (Package Manager) holds the plugin's GUID, and loading RHP then only
+    # shows Rhino's "ID already in use" message; the package is tested instead (said in the log)
+    gid = System.Guid("29a087ec-708c-4259-90fe-414d6c4e3880")
+    registered = str(Rhino.PlugIns.PlugIn.PathFromId(gid) or "")
+    if registered and os.path.exists(registered) and os.path.normcase(registered) != os.path.normcase(RHP):
+        log("LoadPlugIn: skipped, the ID belongs to %s" % registered)
+    else:
+        res, pid = Rhino.PlugIns.PlugIn.LoadPlugIn(RHP)
+        log("LoadPlugIn: %s %s" % (res, pid))
+    registered = str(Rhino.PlugIns.PlugIn.PathFromId(gid) or "")
+    log("plugin file: %s" % registered)
+    log("same as RHP: %s" % (os.path.normcase(registered) == os.path.normcase(RHP)))
     sc.doc.AdjustModelUnitSystem(Rhino.UnitSystem.Meters, False)
     run_case("utm", rg.Vector3d(373000, 5615000, 60), False)
     run_case("anchor", rg.Vector3d.Zero, True)

@@ -115,21 +115,21 @@
     </macro_item>
     <macro_item guid="dc2f5167-21b5-5e1c-bc06-108ed6a30b58" bitmap_id="c07014d3-8f27-58dd-a6fb-edebdd8fa641">
       <text>
-        <locale_1033>geoBIM.app Cesium ion token</locale_1033>
+        <locale_1033>geoBIM.app Cesium ion account</locale_1033>
       </text>
       <tooltip>
-        <locale_1033>Set the Cesium ion access token (scopes assets:list, assets:read, assets:write)</locale_1033>
+        <locale_1033>Sign in to Cesium ion, or test the connection (Settings)</locale_1033>
       </tooltip>
       <help_text>
-        <locale_1033>Set the Cesium ion access token (scopes assets:list, assets:read, assets:write)</locale_1033>
+        <locale_1033>Sign in to Cesium ion, or test the connection (Settings)</locale_1033>
       </help_text>
       <button_text>
-        <locale_1033>Cesium ion token</locale_1033>
+        <locale_1033>Cesium ion account</locale_1033>
       </button_text>
       <menu_text>
-        <locale_1033>Cesium ion token</locale_1033>
+        <locale_1033>Cesium ion account</locale_1033>
       </menu_text>
-      <script>! _GeoBIMSettings _IonToken</script>
+      <script>! _GeoBIMSettings</script>
     </macro_item>
     <macro_item guid="4c922145-128e-55b0-ab46-c25c9ce6e374" bitmap_id="db1c9eb0-ad0c-59d3-8dab-652d88db78b0">
       <text>
@@ -208,10 +208,10 @@
         <locale_1033>geoBIM.app Settings</locale_1033>
       </text>
       <tooltip>
-        <locale_1033>Settings: geoBIM.app server and plugin token, EPSG, Cesium ion token</locale_1033>
+        <locale_1033>Settings: geoBIM.app server and plugin token, Cesium ion sign-in, EPSG</locale_1033>
       </tooltip>
       <help_text>
-        <locale_1033>Settings: geoBIM.app server and plugin token, EPSG, Cesium ion token</locale_1033>
+        <locale_1033>Settings: geoBIM.app server and plugin token, Cesium ion sign-in, EPSG</locale_1033>
       </help_text>
       <button_text>
         <locale_1033>Settings</locale_1033>

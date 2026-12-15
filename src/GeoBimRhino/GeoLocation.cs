@@ -230,6 +230,60 @@ namespace GeoBimRhino
             return "geoBIM.app: this model has no position yet.";
         }
 
+        /// <summary>
+        /// Where the objects in <paramref name="box"/> (model units) lie, as a sentence for the dialogs: map coordinates
+        /// and their coordinate system, else the map origin and Rhino's Location (<see cref="Describe"/>)
+        /// </summary>
+        public static string Position(RhinoDoc doc, BoundingBox box)
+        {
+            double scale = RhinoMath.UnitScale(doc.ModelUnitSystem, UnitSystem.Meters);
+            if (box.IsValid && CrsDetect.LooksLikeMap(box.Center.X * scale, box.Center.Y * scale))
+            {
+                int? epsg = KnownEpsg(doc, box.Center.X * scale, box.Center.Y * scale);
+                return epsg != null
+                    ? $"the objects lie in map coordinates, {GeoProj.Name(epsg.Value)} (EPSG:{epsg})."
+                    : "the objects lie in map coordinates; the IFC export asks for their coordinate system.";
+            }
+            var d = Describe(doc);
+            const string prefix = "geoBIM.app: ";
+            return d.StartsWith(prefix) ? d.Substring(prefix.Length) : d;
+        }
+
+        /// <summary>
+        /// Why an upload of the objects in <paramref name="box"/> cannot be placed (the GLB by latitude/longitude, the
+        /// IFC by a map origin, map coordinates or Rhino's Location), or null when it can
+        /// </summary>
+        public static string Problem(RhinoDoc doc, BoundingBox box, bool glb)
+        {
+            if (!box.IsValid) return null;
+            double scale = RhinoMath.UnitScale(doc.ModelUnitSystem, UnitSystem.Meters);
+            double cx = box.Center.X * scale, cy = box.Center.Y * scale;
+            var mo = MapOrigin.FromDoc(doc);
+            string format = glb ? "GLB" : "IFC";
+            if (glb)
+            {
+                if (For(doc, mo, cx, cy, scale, out string note) != null) return null;
+                return note != null
+                    ? $"The GLB is placed by latitude and longitude, and {note}. Without it the GLB has no placement: set the position with Location."
+                    : "This model has no position yet: no map origin, no map coordinates and no Rhino Location. The GLB is uploaded without placement, so geoBIM.app cannot put it on the map. Set the position with Location first.";
+            }
+            if (CrsDetect.LooksLikeMap(cx, cy) || mo != null) return null;
+            var a = doc.EarthAnchorPoint;
+            if (a != null && a.EarthLocationIsSet()) return null;
+            return "This model has no position yet: no map origin, no map coordinates and no Rhino Location. The " + format +
+                   " is written without georeference, so geoBIM.app cannot place it. Set the position with Location first.";
+        }
+
+        /// <summary><see cref="MismatchWarning"/> as a sentence for the dialogs, or null</summary>
+        public static string MismatchNote(RhinoDoc doc)
+        {
+            var w = MismatchWarning(doc);
+            const string prefix = "geoBIM.app: note — ";
+            if (w == null) return null;
+            w = w.StartsWith(prefix) ? w.Substring(prefix.Length) : w;
+            return char.ToUpperInvariant(w[0]) + w.Substring(1);
+        }
+
         /// <summary>Outline of the visible objects (bounding box corners) as model points, or null when there are none</summary>
         public static List<Point3d> Footprint(RhinoDoc doc)
         {

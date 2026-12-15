@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Development: renders the plugin's Eto dialogs (src/GeoBimRhino/UI) to PNG without Rhino, light and dark, to
+       compare them with geoBIM.app for Revit's (its tests/ui_preview). Uses Eto and Eto.Wpf from the Rhino 8
+       installation (no NuGet). Run: dotnet run, then the output folder and a name filter as arguments (project folder tests/ui_preview). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net7.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <RollForward>Major</RollForward>
+    <CheckEolTargetFramework>false</CheckEolTargetFramework>
+    <RhinoSystem Condition="'$(RhinoSystem)' == ''">C:\Program Files\Rhino 8\System</RhinoSystem>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Eto"><HintPath>$(RhinoSystem)\Eto.dll</HintPath></Reference>
+    <Reference Include="Eto.Wpf"><HintPath>$(RhinoSystem)\Eto.Wpf.dll</HintPath></Reference>
+    <Compile Include="..\..\src\GeoBimRhino\UI\*.cs" Link="UI\%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\src\GeoBimRhino\Resources\icons\*.png" LogicalName="GeoBimRhino.icons.%(Filename)%(Extension)" />
+  </ItemGroup>
+  <Import Project="..\..\src\GeoBim.Core\GeoBim.Core.props" />
+</Project>

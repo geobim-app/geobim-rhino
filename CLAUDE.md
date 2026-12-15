@@ -17,7 +17,10 @@ what changed recently.
   `location_ion.ifc`, `lv95_ion.ifc`; nothing is sent), the GLB placement and `location.json`, and closes Rhino.
   Then run `python tests/check_exports.py` (system Python with ifcopenshell 0.9 and pyproj). It validates the
   schema, compares absolute coordinates between the cases and checks positions, true north and the ion frames
-  against pyproj. Exit code 0 means everything passed.
+  against pyproj. Exit code 0 means everything passed. An installed package of the plugin (Package Manager) holds
+  its ID and runs instead of the build: `tests/out/log.txt` says which file ran (`plugin file`, `same as RHP`).
+  For a local test package: stage the build like `tools/make_yak.py` does, with a `-dev.N` version, outside
+  `dist/`, and `Yak.exe install --source <folder> geobim <version>` with Rhino closed.
 - Map page in the browser: `dotnet run` in `tests/map_check` checks `MapBrowser.cs` without a browser (page,
   messages, search, OK, Cancel; foreign Host, Origin and paths refused). `dotnet run open` opens it in the default
   browser to try by hand; its search answers from a fixed list. The page itself changed for both plugins: after a
@@ -31,6 +34,12 @@ what changed recently.
 - Projection maths and search parsing: `dotnet run` in `tests/geo_check` checks `GeoProj.cs` (LV95, UTM,
   convergence, parsing of typed positions) against pyproj values and the parsing of swisstopo's and Nominatim's
   answers; all must pass. `dotnet run online` also searches both services once.
+- Dialogs: **geoBIM.app for Revit leads** in design and function; a Rhino dialog rebuilds its Revit counterpart
+  (look at Revit's `tests/ui_preview` pictures first). `dotnet run -- <folder> [name filter]` in `tests/ui_preview`
+  renders the Eto dialogs (`src/GeoBimRhino/UI`) to `<name>-light.png` and `-dark.png` without Rhino, with Eto from
+  `C:\Program Files\Rhino 8\System`. Code in `UI/` must not use RhinoCommon. Look at the pictures after a change;
+  they do not replace a try in Rhino. The interactive commands open the dialogs, the `-` commands keep the command
+  line for scripts.
 - Cesium ion sign-in: `dotnet run` in `tests/oauth_check` checks `IonOAuth.cs` without ion (PKCE against Python's
   hashlib, the sign-in URL, the loopback redirect with a fake browser incl. a wrong state and a declined sign-in,
   the token answers).
@@ -55,7 +64,13 @@ what changed recently.
 | `MapOrigin.cs` | Map origin of local coordinates, stored in the document |
 | `GeoLocation.cs` | One position for all exports: placement for GLB/ion, setting map origin and Rhino's Location together, mismatch check |
 | `MapPicker.cs` | Map window: Eto WebView around the core's `MapPage` |
-| `GeoBimPlugin.cs` | Plugin class, global settings, toolbar; calls `GeoBimHost.Configure("Rhino")` |
+| `GeoBimPlugin.cs` | Plugin class, global settings (also `UI.ISettings` for the dialogs), Cesium ion sign-in storage, toolbar; calls `GeoBimHost.Configure("Rhino")` |
+| `UI/Theme.cs` | The dialogs' look, rebuilt from geoBIM.app for Revit's `UI/Theme.cs` in Eto (drawn controls: `Box`, `FlatButton`, `Input`, `Choice`, `Segments`, `Disclosure`, `Callout`, `Status`, `Steps`, `Progress`); `Dark` follows Rhino. Eto only, no RhinoCommon |
+| `UI/SettingsDialog.cs` | Settings dialog (Revit's `SettingsWindow`); `ISettings` is what the dialogs read and write |
+| `UI/UploadDialog.cs`, `UI/IonDialog.cs` | The questions before an upload (Revit's `UploadWindow`, `IonOptionsWindow`); the command fills their `State` |
+| `UI/UploadProgressWindow.cs` | Modeless upload window (Revit's): `GeoBimUploadWindow`, `IonUploadWindow`; the command hands in `Remember` (document keys by serial) and the busy release |
+| `UI/AskDialog.cs` | A question or message in the theme (units warning, missing token or position) |
+| `UI/LocationDialog.cs` | Location (Revit's `LocationWindow`) and `LocationDoneDialog`; `LocationDialog.Make` plans the map origin like the command line; the dialog closes with a `Request` to pick in the model and the command reopens it with `Restore` |
 
 **`src/GeoBim.Core/`**: code without Rhino types, shared with geoBIM.app for Revit (`revit_geobim.app`, which
 builds it from this folder of a `geobim-rhino` checkout next to it). `GeoBim.Core.props` compiles it into the
@@ -65,6 +80,8 @@ and test both.
 
 | File | Role |
 |---|---|
+| `UiPalette.cs` | The dialogs' colours, light and dark, for Revit's WPF theme and Rhino's Eto theme |
+| `IonAccess.cs` | Cesium ion sign-in around `IonOAuth` for a plugin's own client: sign in, refresh, describe; storage by the plugin |
 | `GeoBimHost.cs` | Which plugin is running (product name for the User-Agents), its version, the default server |
 | `GeoProj.cs` | LV95 and UTM ↔ WGS84, meridian convergence, parsing typed positions |
 | `Geoid.cs` | Geoid undulation N from embedded grids (GCG2016 Germany, EGM2008 Europe 5' and world 1°) |
@@ -77,7 +94,7 @@ and test both.
 | `GlbWriter.cs` | Binary glTF 2.0 with PBR materials |
 | `GeoBimClient.cs` | geoBIM.app HTTP API, `ProgressStreamContent` for upload progress |
 | `IonClient.cs`, `AwsSigV4.cs` | Cesium ion REST API and the S3 upload (own SigV4, no AWS SDK) |
-| `IonOAuth.cs` | Cesium ion sign-in: OAuth2 code + PKCE in the browser, redirect to 127.0.0.1 (free port), token exchange and refresh; the plugin passes its own client id (Revit: 2561, "geoBIM.app (Revit)") |
+| `IonOAuth.cs` | Cesium ion sign-in: OAuth2 code + PKCE in the browser, redirect to 127.0.0.1 (free port), token exchange and refresh; the plugin passes its own client id (Revit: 2561, "geoBIM.app (Revit)"; Rhino: 2562, "geoBIM.app (Rhino)", `GeoBimPlugin.IonClientId`) |
 
 Georeferencing order in `ModelExport.Build`:
 1. The document's map origin, if the geometry is local. This writes `IfcMapConversion` from it.
@@ -106,7 +123,9 @@ the map origin and Rhino's Location from one input, so all formats agree; export
 
 - **Per user:** `PlugIn.Settings` (`GeoBimPlugin.cs`). Keys: `server`, `token|<server>` (one plugin token per
   server; a single `token` of earlier versions moves to the server set at the first read), `epsg`,
-  `defaultUtmEpsg`, `ionToken`, `toolbarShown`.
+  `defaultUtmEpsg`, `toolbarShown` and `toolbarPath` (the toolbar is opened again when the plugin loads from another folder); Cesium ion sign-in `ionAccess`, `ionRefresh`, `ionAccessExpires`,
+  `ionRefreshExpires`, `ionRedirect` (OAuth client 2562), and `ionToken` (access token of earlier versions and of
+  `-GeoBIMSettings` → `IonToken`; deleted when a sign-in is stored).
 
 ## Code rules
 
