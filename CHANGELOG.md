@@ -51,6 +51,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Build with the .NET 10 SDK** (`ModelExport.cs`): C# 14 binds `array.Reverse()` to the in-place span method,
+  which returns nothing, so the plugin did not compile; the layer path is now reversed with LINQ as before.
 - **Toolbar after an update**: the Package Manager installs each version into its own folder, where Rhino did not
   reopen the toolbar, and the plugin opened it only once ever. It now opens it again when it was loaded from another
   place than last time (and closes the earlier version's toolbar file); a toolbar you closed stays closed.

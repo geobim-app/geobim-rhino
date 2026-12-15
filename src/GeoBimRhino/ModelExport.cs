@@ -391,7 +391,7 @@ namespace GeoBimRhino
 
         static string ClassFromLayer(string layerPath)
         {
-            foreach (var part in layerPath.Split(new[] { "::" }, StringSplitOptions.RemoveEmptyEntries).Reverse())
+            foreach (var part in layerPath.Split(new[] { "::" }, StringSplitOptions.RemoveEmptyEntries).AsEnumerable().Reverse())
             {
                 var word = part.Trim().Split(' ', '-', '_')[0];
                 if (word.StartsWith("Ifc", StringComparison.OrdinalIgnoreCase))
