@@ -5,6 +5,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Build with the .NET 10 SDK** (`ModelExport.cs`): C# 14 binds `array.Reverse()` to the in-place span method,
+  which returns nothing, so the plugin did not compile; the layer path is now reversed with LINQ as before.
+
 ## [0.3.1] — 2026-11-21
 
 ### Fixed
